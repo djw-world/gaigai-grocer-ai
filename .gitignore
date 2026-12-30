@@ -46,3 +46,11 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# build outputs
+dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+

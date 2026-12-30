@@ -2,13 +2,13 @@
   "name": "GaiGai Grocer — SG Grocery Run & Macro Helper",
   "short_name": "GaiGai Grocer",
   "description": "Singapore home-cook macro estimator & deduplicated multi-store grocery run planner",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#F7F5F0",
   "theme_color": "#166547",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

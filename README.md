@@ -49,8 +49,12 @@ Open `http://localhost:5173` on desktop or mobile emulator.
    - `OLLAMA_BASE_URL` — e.g. `http://host.docker.internal:11434` (Windows Docker Desktop / local host) or `http://<truenas-lan-ip>:11434` (TrueNAS SCALE LAN Ollama).
    - `OLLAMA_MODEL=ornith:9b`
 
-2. Start with Docker Compose:
+2. Start with Docker Compose (either pull the prebuilt GHCR image or build locally):
    ```bash
+   # Pull latest published image from GHCR (published via Actions → Release App / Publish to GHCR)
+   docker compose pull && docker compose up -d
+
+   # Or build locally from source
    docker compose up -d --build
    ```
    Or include a bundled Ollama container:
@@ -61,8 +65,12 @@ Open `http://localhost:5173` on desktop or mobile emulator.
 
 3. Persistent SQLite storage is stored in the `grocery_data` Docker volume at `/data/grocery.db`.
 
+### CI/CD, GHCR Releases & GitHub Pages Preview
+- **GHCR Release & Publish (Full Stack Docker):** Run **Actions → Release App** (`major` / `minor` / `patch` / `prerelease`) to verify (`typecheck`, `lint`, `test`), bump workspace versions, tag `vX.Y.Z`, and push `ghcr.io/djw-world/gaigai-grocer-ai:<version>` + `:latest`. Or run **Actions → Publish to GHCR** directly. See [docs/ghcr-workflow-setup.md](./docs/ghcr-workflow-setup.md).
+- **GitHub Pages Quick Preview (Static Frontend):** Separate pipeline in [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) builds `shared` + `client` with `VITE_STATIC_MODE=true` (curated SG preview catalog, `localStorage` persistence, estimated OneMap Run Plan routes, and a header **Preview** badge). Enable **Settings → Pages → Source: GitHub Actions**, then trigger **Actions → Deploy Preview to GitHub Pages** (or push to `main`). Optional: pass an `api_base_url` input (or `PREVIEW_API_BASE_URL` repo variable) to connect the Pages frontend to a live HTTPS backend instead of static preview mode.
+
 ### TrueNAS SCALE Tips
-- Deploy as a **Custom App (YAML / Docker Compose)** pointing `grocery_data` to a host dataset (e.g., `/mnt/pool/apps/sg-grocer/data:/data`) for easy ZFS snapshots.
+- Deploy as a **Custom App (YAML / Docker Compose)** using `ghcr.io/djw-world/gaigai-grocer-ai:latest` (or a pinned version tag) and pointing `grocery_data` to a host dataset (e.g., `/mnt/pool/apps/sg-grocer/data:/data`) for easy ZFS snapshots.
 - Set `OLLAMA_BASE_URL` to your existing TrueNAS Ollama app internal service URL or LAN IP.
 
 ## Verification & Quality Checks

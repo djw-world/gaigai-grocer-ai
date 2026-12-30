@@ -1,0 +1,108 @@
+name: Deploy Preview to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'client/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Optional backend API URL (leave empty for standalone static preview mode)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Static Preview Bundle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Resolve build environment
+        id: build_env
+        env:
+          RAW_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          INPUT_API_URL: ${{ github.event.inputs.api_base_url }}
+          VAR_API_URL: ${{ vars.PREVIEW_API_BASE_URL }}
+        run: |
+          if [ -n "$RAW_BASE_PATH" ]; then
+            BASE_PATH="${RAW_BASE_PATH%/}/"
+          else
+            BASE_PATH="/"
+          fi
+
+          API_URL="${INPUT_API_URL:-$VAR_API_URL}"
+          if [ -n "$API_URL" ]; then
+            STATIC_MODE="false"
+          else
+            STATIC_MODE="true"
+          fi
+
+          echo "base_path=${BASE_PATH}" >> "$GITHUB_OUTPUT"
+          echo "static_mode=${STATIC_MODE}" >> "$GITHUB_OUTPUT"
+          echo "api_base_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          echo "Building preview with VITE_BASE_PATH=${BASE_PATH}, VITE_STATIC_MODE=${STATIC_MODE}"
+
+      - name: Typecheck shared and client
+        run: |
+          npm run typecheck -w shared
+          npm run typecheck -w client
+
+      - name: Build shared and client for GitHub Pages
+        env:
+          VITE_BASE_PATH: ${{ steps.build_env.outputs.base_path }}
+          VITE_STATIC_MODE: ${{ steps.build_env.outputs.static_mode }}
+          VITE_API_BASE_URL: ${{ steps.build_env.outputs.api_base_url }}
+        run: |
+          npm run build -w shared
+          npm run build -w client
+          cp client/dist/index.html client/dist/404.html
+          touch client/dist/.nojekyll
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

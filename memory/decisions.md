@@ -14,3 +14,17 @@
    - Express serves both `/api/*` and the built Vite SPA on port `3000` for trivial TrueNAS SCALE deployment; `OLLAMA_BASE_URL` defaults to host/LAN Ollama (`ornith:9b`), with an optional `ollama` Docker Compose profile.
 6. **Target Repo Path:**
    - PRD references `/projects/sg-grocery-macro-helper`; implemented in the connected project repository `djw-world/gaigai-grocer-ai` on branch `agent/sg-grocery-macro-helper`.
+
+## 2026-12-30 — GHCR Deployment Pipeline (`chore/ghcr-deployment-pipeline`)
+
+1. **Mirrored `djw-world/home` GHCR Release Architecture:**
+   - Added `.github/workflows/publish-to-ghcr.yml` (reusable `workflow_call` + manual `workflow_dispatch`, Buildx with GHA cache, `GITHUB_TOKEN`, `vars.GHCR_NAMESPACE || github.repository_owner` lowercased) and `.github/workflows/release.yml` (manual `workflow_dispatch` with `major`/`minor`/`patch`/`prerelease`).
+2. **Adapted Release Tagging from Nx/pnpm to npm Workspaces:**
+   - Because this repository uses npm workspaces (`shared`, `server`, `client`) rather than Nx + pnpm, `release.yml` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, bumps versions across root + workspaces via `npm version`, commits/tags `vX.Y.Z`, and passes the exact tag ref + version to `publish-to-ghcr.yml`.
+3. **Prerelease Safety & Compose Image Reference:**
+   - Prerelease tags containing `-` do not overwrite `:latest`. `docker-compose.yml` adds `image: ghcr.io/${GHCR_NAMESPACE:-djw-world}/gaigai-grocer-ai:${IMAGE_TAG:-latest}` alongside `build:` so hosts (e.g. TrueNAS SCALE) can pull directly or build locally.
+4. **Ignore-File Fix & Restored Seed Data (`server/src/data/seed-*.ts`):**
+   - Local `docker build` revealed that unanchored `data/` in `.gitignore` and `data` in `.dockerignore` excluded `server/src/data/seed-*.ts` from PR #1. Anchored both rules to `/data`, reconstructed all 4 seed modules (170 SG staples, 30 branded SKUs, 18 starter meals, 52 SG store branches), and verified `npm run typecheck`, `npm run lint`, `npm test` (15/15), `npm run build`, and `docker build`.
+5. **Separate GitHub Pages Quick Preview Pipeline (`.github/workflows/deploy-pages.yml`):**
+   - Added an independent GitHub Pages workflow building `shared` + `client` with `VITE_STATIC_MODE=true` and auto-configured `VITE_BASE_PATH` (`actions/configure-pages@v5`), without modifying the GHCR pipeline.
+   - `client/src/api/client.ts` dynamically imports `staticAdapter.ts` only when `VITE_STATIC_MODE === 'true'`, so normal Docker production builds tree-shake the preview catalog out completely. Supports optional `api_base_url` / `PREVIEW_API_BASE_URL` override to point Pages at a live backend.

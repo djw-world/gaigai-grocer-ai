@@ -1,0 +1,104 @@
+name: Publish to GHCR
+
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        description: 'Docker image name (defaults to gaigai-grocer-ai)'
+        type: string
+        required: false
+        default: 'gaigai-grocer-ai'
+      image_tag:
+        description: 'Optional Docker image tag override (e.g. 1.0.1)'
+        type: string
+        required: false
+      ref:
+        description: 'Optional git ref (tag/branch/SHA) to build'
+        type: string
+        required: false
+  workflow_dispatch:
+    inputs:
+      image_name:
+        description: 'Docker image name'
+        required: false
+        default: 'gaigai-grocer-ai'
+        type: string
+      image_tag:
+        description: 'Optional Docker image tag override (e.g. 1.0.1)'
+        required: false
+        type: string
+
+permissions:
+  packages: write
+  contents: read
+
+jobs:
+  publish:
+    name: Build & Push Image to GHCR
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve target namespace, image name, and tag
+        id: meta_params
+        env:
+          RAW_IMAGE_NAME: ${{ inputs.image_name || 'gaigai-grocer-ai' }}
+          EXPLICIT_TAG: ${{ inputs.image_tag }}
+          CUSTOM_NAMESPACE: ${{ vars.GHCR_NAMESPACE }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          # 1. Resolve Namespace and Image Name (lowercased for GHCR)
+          RAW_NAMESPACE="${CUSTOM_NAMESPACE:-$REPO_OWNER}"
+          LOWER_NAMESPACE=$(echo "$RAW_NAMESPACE" | tr '[:upper:]' '[:lower:]')
+          LOWER_IMAGE_NAME=$(echo "$RAW_IMAGE_NAME" | tr '[:upper:]' '[:lower:]')
+          echo "namespace=$LOWER_NAMESPACE" >> "$GITHUB_OUTPUT"
+          echo "image_name=$LOWER_IMAGE_NAME" >> "$GITHUB_OUTPUT"
+
+          # 2. Resolve Tag (explicit override -> latest semver git tag -> package.json version -> latest)
+          if [ -n "$EXPLICIT_TAG" ]; then
+            TAG="${EXPLICIT_TAG#v}"
+          else
+            LATEST_TAG=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+            if [ -n "$LATEST_TAG" ]; then
+              TAG="${LATEST_TAG#v}"
+            else
+              TAG=$(node -p "require('./package.json').version" 2>/dev/null || echo "latest")
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved image: ghcr.io/${LOWER_NAMESPACE}/${LOWER_IMAGE_NAME}:${TAG}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.meta_params.outputs.namespace }}/${{ steps.meta_params.outputs.image_name }}
+          tags: |
+            type=raw,value=${{ steps.meta_params.outputs.tag }}
+            type=raw,value=latest,enable=${{ steps.meta_params.outputs.tag != 'latest' && !contains(steps.meta_params.outputs.tag, '-') }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

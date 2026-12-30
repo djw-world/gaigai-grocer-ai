@@ -9,9 +9,12 @@ import type {
 } from '@sg-grocer/shared';
 
 const USER_ID = 'local-user';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+export const IS_STATIC_PREVIEW = import.meta.env.VITE_STATIC_MODE === 'true';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(`${API_BASE}${url}`, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
   });
@@ -39,6 +42,11 @@ export async function fetchMeals(params?: {
   q?: string;
   visibility?: string;
 }): Promise<Menu[]> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.fetchMealsStatic(params);
+  }
+
   const sp = new URLSearchParams({ user_id: USER_ID });
   if (params?.tag && params.tag !== 'All') sp.set('tag', params.tag);
   if (params?.q) sp.set('q', params.q);
@@ -60,6 +68,11 @@ export async function createCustomMenu(payload: {
     serving_qty_g: number;
   }>;
 }): Promise<Menu> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.createCustomMenuStatic(payload);
+  }
+
   const data = await requestJson<{ meal: Menu }>('/api/meals', {
     method: 'POST',
     body: JSON.stringify({ ...payload, author_id: USER_ID }),
@@ -68,6 +81,11 @@ export async function createCustomMenu(payload: {
 }
 
 export async function deleteCustomMenu(menuId: string): Promise<void> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.deleteCustomMenuStatic(menuId);
+  }
+
   await requestJson<void>(`/api/meals/${encodeURIComponent(menuId)}`, {
     method: 'DELETE',
   });
@@ -78,9 +96,14 @@ export async function fetchIngredients(params?: {
   category?: string;
   store_tag?: string;
 }): Promise<{ ingredients: IngredientWithProducts[]; categories: string[] }> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.fetchIngredientsStatic(params);
+  }
+
   const sp = new URLSearchParams({ user_id: USER_ID });
   if (params?.q) sp.set('q', params.q);
-  if (params?.category && params.category !== 'All') sp.set('category', params.category);
+  if (params?.category && params?.category !== 'All') sp.set('category', params.category);
   if (params?.store_tag && params.store_tag !== 'all') sp.set('store_tag', params.store_tag);
 
   return requestJson<{ ingredients: IngredientWithProducts[]; categories: string[] }>(
@@ -91,6 +114,11 @@ export async function fetchIngredients(params?: {
 export async function resolveIngredients(
   queries: string[]
 ): Promise<ResolveIngredientsResponse> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.resolveIngredientsStatic(queries);
+  }
+
   return requestJson<ResolveIngredientsResponse>('/api/ingredients/resolve', {
     method: 'POST',
     body: JSON.stringify({ queries }),
@@ -104,6 +132,11 @@ export async function saveIngredientPreference(
     custom_price_sgd: number | null;
   }
 ): Promise<UserIngredientPreference> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.saveIngredientPreferenceStatic(ingredientId, payload);
+  }
+
   const data = await requestJson<{ preference: UserIngredientPreference }>(
     `/api/ingredients/${encodeURIComponent(ingredientId)}/preference`,
     {
@@ -117,6 +150,11 @@ export async function saveIngredientPreference(
 export async function fetchRunPlan(
   payload: Omit<RunPlanRequest, 'user_id'>
 ): Promise<RunPlanResponse> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.fetchRunPlanStatic(payload);
+  }
+
   return requestJson<RunPlanResponse>('/api/run-plan', {
     method: 'POST',
     body: JSON.stringify({ ...payload, user_id: USER_ID }),

@@ -37,6 +37,8 @@ const STORE_LABELS: Record<StoreTag, string> = {
   wet_market: 'Wet Market',
 };
 
+const PAGE_SIZE = 60;
+
 export function IngredientsTab({
   ingredients,
   categories,
@@ -47,8 +49,9 @@ export function IngredientsTab({
 }: IngredientsTabProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [qtyDrafts, setQtyDrafts] = useState<Record<string, number>>({});
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [customPriceDrafts, setCustomPriceDrafts] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState(false);
   const [resolveNote, setResolveNote] = useState<string | null>(null);
@@ -140,6 +143,9 @@ export function IngredientsTab({
     }
   };
 
+  const visibleItems = filtered.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filtered.length - visibleItems.length);
+
   return (
     <section aria-label="Ingredients catalog">
       <div className="section-toolbar">
@@ -159,6 +165,7 @@ export function IngredientsTab({
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
+            setVisibleCount(PAGE_SIZE);
             setResolveNote(null);
           }}
         />
@@ -172,7 +179,10 @@ export function IngredientsTab({
             role="tab"
             aria-selected={category === cat}
             className={`chip ${category === cat ? 'active' : ''}`}
-            onClick={() => setCategory(cat)}
+            onClick={() => {
+              setCategory(cat);
+              setVisibleCount(PAGE_SIZE);
+            }}
           >
             {cat}
           </button>
@@ -211,7 +221,7 @@ export function IngredientsTab({
         </div>
       ) : (
         <div className="stack">
-          {filtered.slice(0, 60).map((ing) => {
+          {visibleItems.map((ing) => {
             const isExpanded = expandedId === ing.id;
             const preferredProd = ing.preference?.preferred_product_id
               ? ing.products.find((p) => p.id === ing.preference?.preferred_product_id) ?? null
@@ -226,7 +236,13 @@ export function IngredientsTab({
               ing.preference?.custom_price_sgd ??
               preferredProd?.pack_price_sgd_max ??
               ing.default_pack_price_sgd_max;
-            const draftQty = qtyDrafts[ing.id] ?? (ing.category === 'Oils & Sauces' ? 30 : 150);
+            const defaultQty = ing.category === 'Pantry & Sauces' ? 30 : 150;
+            const draftQtyStr = qtyDrafts[ing.id] ?? String(defaultQty);
+            const parsedQty = Number.parseInt(draftQtyStr, 10);
+            const effectiveQty =
+              Number.isFinite(parsedQty) && parsedQty >= 1
+                ? Math.min(3000, parsedQty)
+                : defaultQty;
 
             return (
               <article key={ing.id} className="card">
@@ -282,11 +298,17 @@ export function IngredientsTab({
                       max={3000}
                       step={1}
                       aria-label={`Quantity in grams for ${ing.name}`}
-                      value={draftQty}
+                      value={draftQtyStr}
                       onChange={(e) =>
                         setQtyDrafts((prev) => ({
                           ...prev,
-                          [ing.id]: Math.max(1, Number(e.target.value) || 50),
+                          [ing.id]: e.target.value,
+                        }))
+                      }
+                      onBlur={() =>
+                        setQtyDrafts((prev) => ({
+                          ...prev,
+                          [ing.id]: String(effectiveQty),
                         }))
                       }
                       className="text-input"
@@ -297,9 +319,7 @@ export function IngredientsTab({
                       type="button"
                       className="btn btn-primary btn-sm"
                       data-add-ingredient-id={ing.id}
-                      onClick={() =>
-                        onAddIngredient(ing, draftQty, preferredProd?.id ?? null)
-                      }
+                      onClick={() => onAddIngredient(ing, effectiveQty, null)}
                     >
                       <Plus size={14} /> Add
                     </button>
@@ -419,6 +439,17 @@ export function IngredientsTab({
               </article>
             );
           })}
+
+          {remainingCount > 0 && (
+            <button
+              id="load-more-ingredients-btn"
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+            >
+              Show more ({remainingCount} remaining)
+            </button>
+          )}
         </div>
       )}
     </section>

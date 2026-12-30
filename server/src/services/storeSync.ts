@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { StoreTag } from '@sg-grocer/shared';
 import type { AppConfig } from '../config.js';
 import { slugifyId } from '../db/database.js';
+import { haversineDistanceM } from './onemap.js';
 
 export interface StoreSyncSummary {
   overpass_imported: number;
@@ -10,37 +11,135 @@ export interface StoreSyncSummary {
   warnings: string[];
 }
 
-function classifyOsmStore(name: string): { chain_name: string; store_tag: StoreTag } | null {
+export const OVERPASS_SG_STORES_QUERY = `
+[out:json][timeout:25];
+(
+  node["shop"="supermarket"](1.22,103.60,1.47,104.05);
+  way["shop"="supermarket"](1.22,103.60,1.47,104.05);
+  relation["shop"="supermarket"](1.22,103.60,1.47,104.05);
+  node["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
+  way["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
+);
+out center;
+`.trim();
+
+/**
+ * Classifies an OpenStreetMap POI into one of the four grocery store categories.
+ * Excludes petrol kiosk convenience stores (FairPrice Xpress / Cheers) so weekly grocery
+ * runs are not routed to tiny gas station marts.
+ */
+export function classifyOsmStore(name: string): { chain_name: string; store_tag: StoreTag } | null {
   const n = name.toLowerCase();
+
+  // Exclude small petrol-station convenience stores & non-grocery outlets
+  if (/(fairprice\s*xpress|cheers|7-?eleven|shell select|mynews)/i.test(n)) {
+    return null;
+  }
+
   if (/(phoon huat|redman|scoop wholefoods|ryan'?s grocery|little farms)/.test(n)) {
     const chain = n.includes('phoon huat') || n.includes('redman')
       ? 'RedMan by Phoon Huat'
       : n.includes('scoop')
         ? 'Scoop Wholefoods'
-        : name;
+        : n.includes('little farms')
+          ? 'Little Farms'
+          : name;
     return { chain_name: chain, store_tag: 'specialty_baking_health' };
   }
-  if (/(don don donki|meidi-?ya|scarlett|shine korea|koryo mart|sol mart)/.test(n)) {
+
+  if (/(don\s*don\s*donki|dondondonki|meidi-?ya|scarlett|shine korea|koryo mart|sol mart|iroha mart)/.test(n)) {
     const chain = n.includes('donki')
       ? 'Don Don Donki'
       : n.includes('meidi')
         ? 'Meidi-Ya'
-        : name;
+        : n.includes('scarlett')
+          ? 'Scarlett Supermarket'
+          : name;
     return { chain_name: chain, store_tag: 'japanese_asian' };
   }
-  if (/(fairprice|ntuc|cold storage|cs fresh|sheng siong|giant|prime supermarket|hao mart)/.test(n)) {
+
+  if (
+    /(fairprice|ntuc|cold storage|cs fresh|marketplace|jasons|sheng siong|giant|prime supermarket|hao mart|u stars|ang mo supermarket)/.test(
+      n
+    )
+  ) {
     const chain = n.includes('fairprice') || n.includes('ntuc')
       ? 'FairPrice'
-      : n.includes('cold storage') || n.includes('cs fresh')
+      : n.includes('cold storage') || n.includes('cs fresh') || n.includes('marketplace') || n.includes('jasons')
         ? 'Cold Storage'
         : n.includes('sheng siong')
           ? 'Sheng Siong'
           : n.includes('giant')
             ? 'Giant'
-            : name;
+            : n.includes('prime supermarket')
+              ? 'Prime Supermarket'
+              : n.includes('hao mart')
+                ? 'HAO mart'
+                : n.includes('u stars')
+                  ? 'U Stars Supermarket'
+                  : name;
     return { chain_name: chain, store_tag: 'general_supermarket' };
   }
+
   return null;
+}
+
+function buildOsmBranchMeta(
+  rawName: string,
+  chainName: string,
+  tags: Record<string, string>
+): { branch_name: string; address: string; postal_code: string | null } {
+  const branchTag = tags.branch?.trim();
+  const houseName = tags['addr:housename']?.trim() || tags['addr:place']?.trim();
+  const streetPart = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ').trim();
+  const unitPart = tags['addr:unit']?.trim();
+  const postcode = tags['addr:postcode']?.trim() || null;
+
+  const address =
+    tags['addr:full']?.trim() ||
+    [streetPart, unitPart ? `#${unitPart.replace(/^#/, '')}` : '', houseName, postcode ? `Singapore ${postcode}` : '']
+      .filter(Boolean)
+      .join(', ') ||
+    'Singapore';
+
+  // If OSM name is just the bare chain name (e.g. "Sheng Siong"), append branch/mall/street context
+  const isGenericName =
+    rawName.toLowerCase() === chainName.toLowerCase() ||
+    rawName.toLowerCase() === `${chainName.toLowerCase()} supermarket`;
+
+  let branchName = rawName;
+  if (isGenericName) {
+    const qualifier = branchTag || houseName || streetPart;
+    if (qualifier && !rawName.toLowerCase().includes(qualifier.toLowerCase())) {
+      branchName = `${rawName} (${qualifier})`;
+    }
+  } else if (branchTag && !rawName.toLowerCase().includes(branchTag.toLowerCase())) {
+    branchName = `${rawName} — ${branchTag}`;
+  }
+
+  return {
+    branch_name: branchName,
+    address,
+    postal_code: postcode && /^\d{6}$/.test(postcode) ? postcode : null,
+  };
+}
+
+/**
+ * Checks whether the database needs an initial or weekly refresh of live Singapore stores.
+ */
+export function shouldAutoSyncStores(db: Database.Database, maxAgeDays = 7): boolean {
+  const row = db
+    .prepare<[], { cnt: number; latest_at: string | null }>(
+      `SELECT COUNT(*) as cnt, MAX(updated_at) as latest_at
+       FROM store_branches
+       WHERE source IN ('overpass_osm', 'nea_datagovsg')`
+    )
+    .get();
+
+  if (!row || row.cnt === 0 || !row.latest_at) return true;
+  const latestMs = Date.parse(row.latest_at);
+  if (!Number.isFinite(latestMs)) return true;
+  return Date.now() - latestMs > maxAgeDays * 24 * 60 * 60 * 1000;
 }
 
 /**
@@ -57,6 +156,20 @@ export async function syncSingaporeStores(
   let neaImported = 0;
   const now = new Date().toISOString();
 
+  const seededBranches = db
+    .prepare<[], { chain_name: string; store_tag: StoreTag; lat: number; lng: number }>(
+      `SELECT chain_name, store_tag, lat, lng FROM store_branches WHERE source = 'seed'`
+    )
+    .all();
+
+  const isNearSeededBranch = (chainName: string, storeTag: StoreTag, lat: number, lng: number): boolean =>
+    seededBranches.some(
+      (s) =>
+        s.store_tag === storeTag &&
+        s.chain_name.toLowerCase() === chainName.toLowerCase() &&
+        haversineDistanceM(s.lat, s.lng, lat, lng) <= 80
+    );
+
   const upsert = db.prepare(`
     INSERT INTO store_branches (
       id, chain_name, branch_name, store_tag, lat, lng, address, postal_code, source, updated_at
@@ -64,7 +177,9 @@ export async function syncSingaporeStores(
       @id, @chain_name, @branch_name, @store_tag, @lat, @lng, @address, @postal_code, @source, @updated_at
     )
     ON CONFLICT(id) DO UPDATE SET
+      chain_name = excluded.chain_name,
       branch_name = excluded.branch_name,
+      store_tag = excluded.store_tag,
       lat = excluded.lat,
       lng = excluded.lng,
       address = excluded.address,
@@ -75,27 +190,19 @@ export async function syncSingaporeStores(
 
   // 1. Overpass API (OpenStreetMap Singapore supermarkets & specialty stores)
   try {
-    const query = `
-      [out:json][timeout:12];
-      (
-        node["shop"="supermarket"](1.22,103.60,1.47,104.05);
-        way["shop"="supermarket"](1.22,103.60,1.47,104.05);
-        node["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Don Don Donki|Meidi-Ya",i](1.22,103.60,1.47,104.05);
-      );
-      out center 150;
-    `;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
       const res = await fetch(config.overpassApiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query)}`,
+        body: `data=${encodeURIComponent(OVERPASS_SG_STORES_QUERY)}`,
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as {
         elements?: Array<{
+          type?: string;
           id: number;
           lat?: number;
           lon?: number;
@@ -105,26 +212,33 @@ export async function syncSingaporeStores(
       };
       const tx = db.transaction(() => {
         for (const el of json.elements ?? []) {
-          const name = el.tags?.name?.trim();
+          const tags = el.tags ?? {};
+          const name = tags.name?.trim();
           const lat = el.lat ?? el.center?.lat;
           const lng = el.lon ?? el.center?.lon;
           if (!name || !lat || !lng) continue;
+          // Guard against non-shop named nodes (e.g. bus stops or ATMs mentioning a chain)
+          if (tags.highway || tags.amenity === 'atm' || tags.public_transport) continue;
+
           const classified = classifyOsmStore(name);
           if (!classified) continue;
 
-          const addr =
-            [el.tags?.['addr:housenumber'], el.tags?.['addr:street'], el.tags?.['addr:postcode']]
-              .filter(Boolean)
-              .join(' ') || 'Singapore';
+          // Keep curated seed entries with rich mall/unit addresses when OSM overlaps within 80m
+          if (isNearSeededBranch(classified.chain_name, classified.store_tag, lat, lng)) {
+            continue;
+          }
+
+          const meta = buildOsmBranchMeta(name, classified.chain_name, tags);
+          const typePrefix = el.type ? `${el.type}_` : '';
           upsert.run({
-            id: `osm_${el.id}`,
+            id: `osm_${typePrefix}${el.id}`,
             chain_name: classified.chain_name,
-            branch_name: name,
+            branch_name: meta.branch_name,
             store_tag: classified.store_tag,
             lat,
             lng,
-            address: addr,
-            postal_code: el.tags?.['addr:postcode'] ?? null,
+            address: meta.address,
+            postal_code: meta.postal_code,
             source: 'overpass_osm',
             updated_at: now,
           });
@@ -144,7 +258,7 @@ export async function syncSingaporeStores(
   // 2. NEA Hawker Centres / Wet Markets GeoJSON (data.gov.sg)
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
       const pollUrl = `https://api-open.data.gov.sg/v1/public/api/datasets/${encodeURIComponent(
         config.neaMarketsDatasetId
@@ -171,6 +285,10 @@ export async function syncSingaporeStores(
           if (!coords || coords.length < 2 || !name) continue;
           const [lng, lat] = coords;
           if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+          if (isNearSeededBranch('NEA Wet Market', 'wet_market', lat, lng)) {
+            continue;
+          }
 
           upsert.run({
             id: slugifyId('nea', name),

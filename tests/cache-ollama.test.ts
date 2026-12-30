@@ -172,4 +172,38 @@ describe('SQLite Cache & Local Ollama (ornith:9b) Batch Resolver', () => {
       .get();
     expect(row).toBeUndefined();
   });
+
+  it('handles Ollama display-name slug collisions with existing ingredient IDs without PK crash', async () => {
+    db = openDatabase(':memory:');
+    seedDatabase(db);
+    const config = loadConfig();
+
+    const mockOllama: OllamaClient = {
+      batchLookupIngredients: vi.fn().mockResolvedValue({
+        model: 'ornith:9b',
+        tokens_used: 85,
+        estimates: [
+          {
+            query: 'Sous Vide Chicken Breast Pack',
+            // Same display name as seeded ing_chicken_breast -> slug collides with existing PK!
+            name: 'Chicken Breast',
+            category: 'Protein',
+            default_store_tag: 'general_supermarket',
+            macros_per_100g: { kcal: 165, protein_g: 31, carbs_g: 0, fat_g: 3.6 },
+            default_pack_size_g: 200,
+            default_pack_price_sgd_min: 3.5,
+            default_pack_price_sgd_max: 4.5,
+          },
+        ],
+      }),
+    };
+
+    const res = await resolveIngredientsBatch(db, mockOllama, config, [
+      'Sous Vide Chicken Breast Pack',
+    ]);
+
+    expect(res.results).toHaveLength(1);
+    expect(res.results[0]!.resolution_source).toBe('ollama');
+    expect(res.results[0]!.ingredient.id).not.toBe('ing_chicken_breast');
+  });
 });

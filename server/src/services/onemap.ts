@@ -7,7 +7,7 @@ export interface GeocodeResult {
   lat: number;
   lng: number;
   address: string;
-  geocode_source: 'onemap' | 'cache' | 'postal_sector_fallback';
+  geocode_source: 'onemap' | 'nominatim' | 'cache' | 'postal_sector_fallback';
 }
 
 interface GeocodeCacheRow {
@@ -30,11 +30,13 @@ interface RouteCacheRow {
 }
 
 /**
- * Representative Singapore postal sector (first 2 digits) centroids for offline/fallback geocoding.
- * Ensures valid 6-digit SG postal codes still work gracefully if OneMap API is unreachable.
+ * Representative Singapore postal sector (first 2 digits, 01–83) centroids for offline/fallback geocoding.
+ * Ensures every valid 6-digit SG postal code resolves deterministically if online geocoders are unreachable.
  */
-const SG_POSTAL_SECTOR_CENTROIDS: Record<string, { lat: number; lng: number; area: string }> = {
+export const SG_POSTAL_SECTOR_CENTROIDS: Record<string, { lat: number; lng: number; area: string }> = {
   '01': { lat: 1.2815, lng: 103.8515, area: 'Raffles Place / Marina' },
+  '02': { lat: 1.2764, lng: 103.8455, area: 'Tanjong Pagar / Anson' },
+  '03': { lat: 1.2935, lng: 103.8572, area: 'Marina Centre / Suntec' },
   '04': { lat: 1.2844, lng: 103.8513, area: 'Raffles Place / Boat Quay' },
   '05': { lat: 1.2840, lng: 103.8442, area: 'Chinatown / Clarke Quay' },
   '06': { lat: 1.2789, lng: 103.8475, area: 'Tanjong Pagar / Shenton Way' },
@@ -80,6 +82,8 @@ const SG_POSTAL_SECTOR_CENTROIDS: Record<string, { lat: number; lng: number; are
   '46': { lat: 1.3252, lng: 103.9308, area: 'Bedok' },
   '47': { lat: 1.3345, lng: 103.9325, area: 'Bedok Reservoir' },
   '48': { lat: 1.3385, lng: 103.9565, area: 'Tanah Merah / Expo' },
+  '49': { lat: 1.3672, lng: 103.9722, area: 'Loyang / Changi' },
+  '50': { lat: 1.3728, lng: 103.9825, area: 'Changi Village / Loyang' },
   '51': { lat: 1.3728, lng: 103.9495, area: 'Pasir Ris' },
   '52': { lat: 1.3532, lng: 103.9445, area: 'Tampines' },
   '53': { lat: 1.3612, lng: 103.8895, area: 'Hougang / Kovan' },
@@ -91,16 +95,56 @@ const SG_POSTAL_SECTOR_CENTROIDS: Record<string, { lat: number; lng: number; are
   '59': { lat: 1.3388, lng: 103.7735, area: 'Beauty World / Clementi Park' },
   '60': { lat: 1.3332, lng: 103.7428, area: 'Jurong East' },
   '61': { lat: 1.3395, lng: 103.7225, area: 'Taman Jurong / Boon Lay' },
+  '62': { lat: 1.3210, lng: 103.6945, area: 'Jurong Industrial / Gul' },
+  '63': { lat: 1.3380, lng: 103.6550, area: 'Tuas / Nanyang' },
   '64': { lat: 1.3455, lng: 103.7085, area: 'Jurong West / Boon Lay' },
   '65': { lat: 1.3502, lng: 103.7495, area: 'Bukit Batok' },
+  '66': { lat: 1.3625, lng: 103.7645, area: 'Hillview / Dairy Farm' },
   '67': { lat: 1.3792, lng: 103.7645, area: 'Bukit Panjang' },
   '68': { lat: 1.3855, lng: 103.7445, area: 'Choa Chu Kang' },
+  '69': { lat: 1.3680, lng: 103.7320, area: 'Tengah / Lim Chu Kang' },
+  '70': { lat: 1.4040, lng: 103.7190, area: 'Lim Chu Kang / Sungei Gedong' },
+  '71': { lat: 1.4250, lng: 103.7340, area: 'Kranji / Neo Tiew' },
+  '72': { lat: 1.4220, lng: 103.7580, area: 'Kranji / Sungei Kadut' },
   '73': { lat: 1.4362, lng: 103.7865, area: 'Woodlands' },
   '75': { lat: 1.4488, lng: 103.8195, area: 'Sembawang' },
   '76': { lat: 1.4295, lng: 103.8355, area: 'Yishun' },
+  '77': { lat: 1.3855, lng: 103.8290, area: 'Upper Thomson / Lentor' },
+  '78': { lat: 1.3915, lng: 103.8235, area: 'Springleaf / Upper Thomson' },
   '79': { lat: 1.3925, lng: 103.8765, area: 'Sengkang West / Fernvale' },
+  '80': { lat: 1.3885, lng: 103.8715, area: 'Seletar / Yio Chu Kang' },
+  '81': { lat: 1.3592, lng: 103.9894, area: 'Changi Airport / Jewel' },
   '82': { lat: 1.4065, lng: 103.9022, area: 'Punggol' },
+  '83': { lat: 1.4105, lng: 103.9125, area: 'Punggol North / Coney Island' },
 };
+
+/**
+ * Formats a JS Date into OneMap Public Transport Routing API's required
+ * Singapore Time (UTC+8) MM-DD-YYYY date and HH:MM:SS 24-hour clock strings.
+ */
+export function formatSingaporeOneMapDateTime(now: Date = new Date()): {
+  dateStr: string;
+  timeStr: string;
+} {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Singapore',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+
+  const get = (type: Intl.DateTimeFormatPartTypes, fallback: string) =>
+    parts.find((p) => p.type === type)?.value ?? fallback;
+
+  return {
+    dateStr: `${get('month', '01')}-${get('day', '01')}-${get('year', '2026')}`,
+    timeStr: `${get('hour', '09')}:${get('minute', '00')}:${get('second', '00')}`,
+  };
+}
 
 export function haversineDistanceM(
   lat1: number,
@@ -210,6 +254,11 @@ export class OneMapService {
     private readonly config: AppConfig
   ) {}
 
+  private clearToken(): void {
+    this.token = null;
+    this.tokenExpiresAtMs = 0;
+  }
+
   private async getValidToken(): Promise<string | null> {
     if (!this.config.onemapEmail || !this.config.onemapPassword) {
       return null;
@@ -275,67 +324,127 @@ export class OneMapService {
       };
     }
 
-    // 2. Try OneMap Singapore Elastic Search API (public, enhanced with token if available)
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    try {
-      const headers: Record<string, string> = {};
-      const token = await this.getValidToken();
-      if (token) headers.Authorization = token;
+    // 2. Try OneMap Singapore Elastic Search API (uses token when configured)
+    {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const headers: Record<string, string> = {};
+        const token = await this.getValidToken();
+        if (token) headers.Authorization = token;
 
-      const url = `https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${encodeURIComponent(
-        postal
-      )}&returnGeom=Y&getAddrDetails=Y&pageNum=1`;
+        const url = `https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${encodeURIComponent(
+          postal
+        )}&returnGeom=Y&getAddrDetails=Y&pageNum=1`;
 
-      const res = await fetch(url, { headers, signal: controller.signal });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          found?: number;
-          results?: Array<{
-            LATITUDE?: string;
-            LONGITUDE?: string;
-            ADDRESS?: string;
-            BUILDING?: string;
-          }>;
-        };
+        const res = await fetch(url, { headers, signal: controller.signal });
+        if (res.status === 401 || res.status === 403) {
+          this.clearToken();
+        } else if (res.ok) {
+          const data = (await res.json()) as {
+            found?: number;
+            results?: Array<{
+              LATITUDE?: string;
+              LONGITUDE?: string;
+              ADDRESS?: string;
+              BUILDING?: string;
+            }>;
+          };
 
-        const first = data.results?.[0];
-        if (first?.LATITUDE && first?.LONGITUDE) {
-          const lat = Number.parseFloat(first.LATITUDE);
-          const lng = Number.parseFloat(first.LONGITUDE);
-          if (Number.isFinite(lat) && Number.isFinite(lng)) {
-            const address = first.ADDRESS ?? `Singapore ${postal}`;
-            this.db
-              .prepare(
-                `INSERT OR REPLACE INTO geocode_cache (postal_code, lat, lng, address, building, source, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'onemap', ?)`
-              )
-              .run(postal, lat, lng, address, first.BUILDING ?? '', new Date().toISOString());
+          const first = data.results?.[0];
+          if (first?.LATITUDE && first?.LONGITUDE) {
+            const lat = Number.parseFloat(first.LATITUDE);
+            const lng = Number.parseFloat(first.LONGITUDE);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+              const address = first.ADDRESS ?? `Singapore ${postal}`;
+              this.db
+                .prepare(
+                  `INSERT OR REPLACE INTO geocode_cache (postal_code, lat, lng, address, building, source, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'onemap', ?)`
+                )
+                .run(postal, lat, lng, address, first.BUILDING ?? '', new Date().toISOString());
 
-            return {
-              postal_code: postal,
-              lat,
-              lng,
-              address,
-              geocode_source: 'onemap',
-            };
+              return {
+                postal_code: postal,
+                lat,
+                lng,
+                address,
+                geocode_source: 'onemap',
+              };
+            }
           }
         }
+      } catch {
+        // Fall through to Nominatim / sector fallback
+      } finally {
+        clearTimeout(timer);
       }
-    } catch {
-      // Fall through to SG postal-sector fallback
-    } finally {
-      clearTimeout(timer);
     }
 
-    // 3. Singapore postal-sector centroid fallback (deterministic, never fails for valid SG sectors)
-    const sector = postal.slice(0, 2);
-    const centroid = SG_POSTAL_SECTOR_CENTROIDS[sector];
-    if (!centroid) {
-      throw new Error(
-        `Postal code ${postal} could not be mapped to a Singapore district. Try a nearby Singapore 6-digit postal code.`
-      );
+    // 3. Try OpenStreetMap Nominatim for exact 6-digit Singapore postal code lookup
+    // (critical when OneMap credentials aren't configured yet, since OneMap Search enforces auth)
+    {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const nomUrl = `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(
+          postal
+        )}&countrycodes=sg&format=json&limit=1`;
+        const res = await fetch(nomUrl, {
+          headers: { 'User-Agent': 'GaiGaiGrocer/1.0 (self-hosted SG grocery planner)' },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const list = (await res.json()) as Array<{
+            lat?: string;
+            lon?: string;
+            display_name?: string;
+          }>;
+          const first = list[0];
+          if (first?.lat && first?.lon) {
+            const lat = Number.parseFloat(first.lat);
+            const lng = Number.parseFloat(first.lon);
+            // Sanity check within Singapore bounding box
+            if (
+              Number.isFinite(lat) &&
+              Number.isFinite(lng) &&
+              lat >= 1.15 &&
+              lat <= 1.50 &&
+              lng >= 103.55 &&
+              lng <= 104.10
+            ) {
+              const address = first.display_name ?? `Singapore ${postal}`;
+              this.db
+                .prepare(
+                  `INSERT OR REPLACE INTO geocode_cache (postal_code, lat, lng, address, building, source, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'nominatim', ?)`
+                )
+                .run(postal, lat, lng, address, '', new Date().toISOString());
+
+              return {
+                postal_code: postal,
+                lat,
+                lng,
+                address,
+                geocode_source: 'nominatim',
+              };
+            }
+          }
+        }
+      } catch {
+        // Fall through to SG postal-sector fallback
+      } finally {
+        clearTimeout(timer);
+      }
     }
+
+    // 4. Singapore postal-sector centroid fallback (deterministic, covers all valid sectors 01–83)
+    const sector = postal.slice(0, 2);
+    const centroid = SG_POSTAL_SECTOR_CENTROIDS[sector] ?? {
+      lat: 1.3521,
+      lng: 103.8198,
+      area: 'Singapore',
+    };
 
     return {
       postal_code: postal,
@@ -375,13 +484,7 @@ export class OneMapService {
       try {
         const start = `${from.lat},${from.lng}`;
         const end = `${to.lat},${to.lng}`;
-        const now = new Date();
-        const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-          now.getDate()
-        ).padStart(2, '0')}-${now.getFullYear()}`;
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
-          now.getMinutes()
-        ).padStart(2, '0')}:00`;
+        const { dateStr, timeStr } = formatSingaporeOneMapDateTime();
 
         const params = new URLSearchParams({
           start,
@@ -404,7 +507,9 @@ export class OneMapService {
           }
         );
 
-        if (res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          this.clearToken();
+        } else if (res.ok) {
           const data = (await res.json()) as {
             route_geometry?: string;
             route_summary?: { total_distance?: number; total_time?: number };

@@ -27,6 +27,7 @@ const STYLE_TAGS: MealStyleTag[] = [
 interface DraftMenuItem {
   ingredient: IngredientWithProducts;
   serving_qty_g: number;
+  qtyInput: string;
 }
 
 export function NewMenuModal({ ingredients, onClose, onCreated }: NewMenuModalProps) {
@@ -71,17 +72,36 @@ export function NewMenuModal({ ingredients, onClose, onCreated }: NewMenuModalPr
   const addIngredient = (ing: IngredientWithProducts) => {
     setItems((prev) => {
       if (prev.some((i) => i.ingredient.id === ing.id)) return prev;
-      const defaultQty = ing.category === 'Oils & Sauces' ? 15 : 100;
-      return [...prev, { ingredient: ing, serving_qty_g: defaultQty }];
+      const defaultQty = ing.category === 'Pantry & Sauces' ? 15 : 100;
+      return [
+        ...prev,
+        { ingredient: ing, serving_qty_g: defaultQty, qtyInput: String(defaultQty) },
+      ];
     });
     setQuery('');
   };
 
-  const updateQty = (ingredientId: string, value: number) => {
+  const updateQty = (ingredientId: string, rawValue: string) => {
+    const parsed = Number.parseInt(rawValue, 10);
     setItems((prev) =>
       prev.map((it) =>
         it.ingredient.id === ingredientId
-          ? { ...it, serving_qty_g: Math.max(1, value) }
+          ? {
+              ...it,
+              qtyInput: rawValue,
+              serving_qty_g:
+                Number.isFinite(parsed) && parsed >= 1 ? Math.min(2000, parsed) : it.serving_qty_g,
+            }
+          : it
+      )
+    );
+  };
+
+  const normalizeQtyOnBlur = (ingredientId: string) => {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.ingredient.id === ingredientId
+          ? { ...it, qtyInput: String(Math.max(1, it.serving_qty_g)) }
           : it
       )
     );
@@ -281,8 +301,9 @@ export function NewMenuModal({ ingredients, onClose, onCreated }: NewMenuModalPr
                         max={2000}
                         step={1}
                         aria-label={`${it.ingredient.name} grams`}
-                        value={it.serving_qty_g}
-                        onChange={(e) => updateQty(it.ingredient.id, Number(e.target.value))}
+                        value={it.qtyInput}
+                        onChange={(e) => updateQty(it.ingredient.id, e.target.value)}
+                        onBlur={() => normalizeQtyOnBlur(it.ingredient.id)}
                         className="text-input"
                         style={{ width: 76, height: 32, padding: '0 8px', textAlign: 'right' }}
                       />

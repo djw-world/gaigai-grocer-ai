@@ -14,7 +14,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TZ: ${TZ:-Asia/Singapore}
       SQLITE_DB_PATH: /data/grocery.db
+      AUTO_SYNC_STORES: ${AUTO_SYNC_STORES:-true}
       # Points to host/LAN Ollama by default (works on TrueNAS SCALE & Windows Docker Desktop)
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-ornith:9b}

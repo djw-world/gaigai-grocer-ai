@@ -39,12 +39,7 @@ export function createApp(options: CreateAppOptions = {}): AppContext {
   const db = openDatabase(config.sqliteDbPath);
 
   if (options.autoSeed !== false) {
-    const countRow = db
-      .prepare<[], { cnt: number }>(`SELECT COUNT(*) as cnt FROM ingredients`)
-      .get();
-    if (!countRow || countRow.cnt === 0) {
-      seedDatabase(db);
-    }
+    seedDatabase(db);
   }
 
   const ollama = options.ollamaClient ?? createOllamaClient(config);

@@ -15,6 +15,7 @@ export interface AppConfig {
   ollamaTimeoutMs: number;
   overpassApiUrl: string;
   neaMarketsDatasetId: string;
+  autoSyncStores: boolean;
   priceCacheTtlDays: number;
   macroCacheTtlDays: number;
 }
@@ -22,10 +23,18 @@ export interface AppConfig {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number.parseInt(env.PORT ?? '3000', 10);
   const timeout = Number.parseInt(env.OLLAMA_TIMEOUT_MS ?? '15000', 10);
+  const nodeEnv = env.NODE_ENV ?? 'development';
+  const rawAutoSync = (env.AUTO_SYNC_STORES ?? '').trim().toLowerCase();
+  const autoSyncStores =
+    rawAutoSync === 'false' || rawAutoSync === '0'
+      ? false
+      : rawAutoSync === 'true' || rawAutoSync === '1'
+        ? true
+        : nodeEnv !== 'test';
 
   return {
     port: Number.isFinite(port) && port > 0 ? port : 3000,
-    nodeEnv: env.NODE_ENV ?? 'development',
+    nodeEnv,
     sqliteDbPath: env.SQLITE_DB_PATH ?? path.resolve(process.cwd(), 'data/grocery.db'),
     onemapEmail: (env.ONEMAP_EMAIL ?? '').trim(),
     onemapPassword: (env.ONEMAP_PASSWORD ?? '').trim(),
@@ -34,6 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ollamaTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 15000,
     overpassApiUrl: env.OVERPASS_API_URL ?? 'https://overpass-api.de/api/interpreter',
     neaMarketsDatasetId: env.NEA_MARKETS_DATASET_ID ?? 'd_68a42f09f350881996d83f9cd73ab02f',
+    autoSyncStores,
     priceCacheTtlDays: 30,
     macroCacheTtlDays: 180,
   };

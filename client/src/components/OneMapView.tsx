@@ -85,6 +85,16 @@ export function OneMapView({
       }
     });
 
+    const makePopupEl = (heading: string, subline: string): HTMLElement => {
+      const wrap = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = heading;
+      wrap.appendChild(strong);
+      wrap.appendChild(document.createElement('br'));
+      wrap.appendChild(document.createTextNode(subline));
+      return wrap;
+    };
+
     // Origin marker
     const originIcon = L.divIcon({
       className: '',
@@ -93,7 +103,7 @@ export function OneMapView({
       iconAnchor: [11, 11],
     });
     L.marker([plan.origin.lat, plan.origin.lng], { icon: originIcon })
-      .bindPopup(`<strong>Start</strong><br/>${plan.origin.address}`)
+      .bindPopup(makePopupEl('Start', plan.origin.address))
       .addTo(group);
 
     // Clickable store markers
@@ -101,14 +111,17 @@ export function OneMapView({
       const isSpecialty = stop.store.store_tag !== 'general_supermarket';
       const pinIcon = L.divIcon({
         className: '',
-        html: `<div class="sg-pin ${isSpecialty ? 'sg-pin-specialty' : ''}">${stop.stop_number}</div>`,
+        html: `<div class="sg-pin ${isSpecialty ? 'sg-pin-specialty' : ''}">${Number(stop.stop_number)}</div>`,
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
 
       const marker = L.marker([stop.store.lat, stop.store.lng], { icon: pinIcon })
         .bindPopup(
-          `<strong>Stop ${stop.stop_number}: ${stop.store.branch_name}</strong><br/>${stop.items.length} pack item(s)`
+          makePopupEl(
+            `Stop ${stop.stop_number}: ${stop.store.branch_name}`,
+            `${stop.items.length} pack item(s)`
+          )
         )
         .on('click', () => onSelectStop(stop.stop_number))
         .addTo(group);

@@ -155,7 +155,7 @@ export function IngredientsTab({
           id="ingredients-search-input"
           type="search"
           className="search-input"
-          placeholder="Search ingredients or brands (e.g. RedMan, Meiji, oat flour)..."
+          placeholder="Search ingredients or brands..."
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -278,15 +278,15 @@ export function IngredientsTab({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <input
                       type="number"
-                      min={5}
+                      min={1}
                       max={3000}
-                      step={10}
+                      step={1}
                       aria-label={`Quantity in grams for ${ing.name}`}
                       value={draftQty}
                       onChange={(e) =>
                         setQtyDrafts((prev) => ({
                           ...prev,
-                          [ing.id]: Math.max(5, Number(e.target.value) || 50),
+                          [ing.id]: Math.max(1, Number(e.target.value) || 50),
                         }))
                       }
                       className="text-input"

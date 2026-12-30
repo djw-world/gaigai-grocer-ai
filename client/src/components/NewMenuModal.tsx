@@ -233,7 +233,7 @@ export function NewMenuModal({ ingredients, onClose, onCreated }: NewMenuModalPr
                 id="menu-ing-search"
                 type="text"
                 className="search-input"
-                placeholder="Search SG staples (e.g. chicken breast, oat flour)..."
+                placeholder="Search ingredients (e.g. chicken, oat flour)..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -279,7 +279,7 @@ export function NewMenuModal({ ingredients, onClose, onCreated }: NewMenuModalPr
                         type="number"
                         min={1}
                         max={2000}
-                        step={5}
+                        step={1}
                         aria-label={`${it.ingredient.name} grams`}
                         value={it.serving_qty_g}
                         onChange={(e) => updateQty(it.ingredient.id, Number(e.target.value))}

@@ -93,7 +93,7 @@ export function MealsTab({
           id="meals-search-input"
           type="search"
           className="search-input"
-          placeholder="Search SG dishes or ingredients (e.g. salmon, oat flour)..."
+          placeholder="Search SG dishes or ingredients..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

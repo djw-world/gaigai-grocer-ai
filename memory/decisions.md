@@ -25,3 +25,6 @@
    - Prerelease tags containing `-` do not overwrite `:latest`. `docker-compose.yml` adds `image: ghcr.io/${GHCR_NAMESPACE:-djw-world}/gaigai-grocer-ai:${IMAGE_TAG:-latest}` alongside `build:` so hosts (e.g. TrueNAS SCALE) can pull directly or build locally.
 4. **Ignore-File Fix & Build Blocker Discovered:**
    - Local `docker build` revealed that unanchored `data/` in `.gitignore` and `data` in `.dockerignore` excluded `server/src/data/seed-*.ts` from PR #1, so `main` currently fails `tsc` on `server/src/db/seed.ts`. Anchored both rules to `/data` so restored seed files will be tracked and included in Docker builds.
+5. **Separate GitHub Pages Quick Preview Pipeline (`.github/workflows/deploy-pages.yml`):**
+   - Added an independent GitHub Pages workflow building `shared` + `client` with `VITE_STATIC_MODE=true` and auto-configured `VITE_BASE_PATH` (`actions/configure-pages@v5`), without modifying the GHCR pipeline.
+   - `client/src/api/client.ts` dynamically imports `staticAdapter.ts` only when `VITE_STATIC_MODE === 'true'`, so normal Docker production builds tree-shake the preview catalog out completely. Supports optional `api_base_url` / `PREVIEW_API_BASE_URL` override to point Pages at a live backend.

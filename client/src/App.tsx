@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ShoppingBasket } from 'lucide-react';
 import type { IngredientWithProducts, Menu, Product } from '@sg-grocer/shared';
-import { fetchIngredients, fetchMeals } from './api/client';
+import { fetchIngredients, fetchMeals, IS_STATIC_PREVIEW } from './api/client';
 import { useCart } from './store/useCart';
 import { BottomNav, type ActiveTab } from './components/BottomNav';
 import { MealsTab } from './components/MealsTab';
@@ -79,6 +79,14 @@ export function App() {
             <p className="brand-subtitle">SG Macro &amp; Grocery Run Helper</p>
           </div>
         </div>
+        {IS_STATIC_PREVIEW && (
+          <span
+            className="preview-badge"
+            title="Static GitHub Pages preview — data stays in browser localStorage with estimated routes"
+          >
+            Preview
+          </span>
+        )}
       </header>
 
       {toast && (

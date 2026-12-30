@@ -1,0 +1,14 @@
+node_modules
+dist
+data
+*.db
+*.db-wal
+*.db-shm
+.git
+.env
+.env.*
+!.env.example
+builds
+.agents
+memory
+coverage

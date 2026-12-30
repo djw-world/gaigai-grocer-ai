@@ -1,0 +1,40 @@
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+
+export interface AppConfig {
+  port: number;
+  nodeEnv: string;
+  sqliteDbPath: string;
+  onemapEmail: string;
+  onemapPassword: string;
+  ollamaBaseUrl: string;
+  ollamaModel: string;
+  ollamaTimeoutMs: number;
+  overpassApiUrl: string;
+  neaMarketsDatasetId: string;
+  priceCacheTtlDays: number;
+  macroCacheTtlDays: number;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const port = Number.parseInt(env.PORT ?? '3000', 10);
+  const timeout = Number.parseInt(env.OLLAMA_TIMEOUT_MS ?? '15000', 10);
+
+  return {
+    port: Number.isFinite(port) && port > 0 ? port : 3000,
+    nodeEnv: env.NODE_ENV ?? 'development',
+    sqliteDbPath: env.SQLITE_DB_PATH ?? path.resolve(process.cwd(), 'data/grocery.db'),
+    onemapEmail: (env.ONEMAP_EMAIL ?? '').trim(),
+    onemapPassword: (env.ONEMAP_PASSWORD ?? '').trim(),
+    ollamaBaseUrl: (env.OLLAMA_BASE_URL ?? 'http://localhost:11434').replace(/\/+$/, ''),
+    ollamaModel: (env.OLLAMA_MODEL ?? 'ornith:9b').trim(),
+    ollamaTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 15000,
+    overpassApiUrl: env.OVERPASS_API_URL ?? 'https://overpass-api.de/api/interpreter',
+    neaMarketsDatasetId: env.NEA_MARKETS_DATASET_ID ?? 'd_68a42f09f350881996d83f9cd73ab02f',
+    priceCacheTtlDays: 30,
+    macroCacheTtlDays: 180,
+  };
+}

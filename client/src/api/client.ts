@@ -5,6 +5,7 @@ import type {
   ResolveIngredientsResponse,
   RunPlanRequest,
   RunPlanResponse,
+  StoreSyncSummary,
   UserIngredientPreference,
 } from '@sg-grocer/shared';
 
@@ -158,5 +159,20 @@ export async function fetchRunPlan(
   return requestJson<RunPlanResponse>('/api/run-plan', {
     method: 'POST',
     body: JSON.stringify({ ...payload, user_id: USER_ID }),
+  });
+}
+
+export async function refreshStores(): Promise<StoreSyncSummary> {
+  if (IS_STATIC_PREVIEW) {
+    return {
+      overpass_imported: 0,
+      nea_imported: 0,
+      total_stores: 16,
+      warnings: ['Static preview mode uses bundled sample stores.'],
+    };
+  }
+
+  return requestJson<StoreSyncSummary>('/api/stores/refresh', {
+    method: 'POST',
   });
 }

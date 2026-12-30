@@ -28,3 +28,15 @@
 5. **Separate GitHub Pages Quick Preview Pipeline (`.github/workflows/deploy-pages.yml`):**
    - Added an independent GitHub Pages workflow building `shared` + `client` with `VITE_STATIC_MODE=true` and auto-configured `VITE_BASE_PATH` (`actions/configure-pages@v5`), without modifying the GHCR pipeline.
    - `client/src/api/client.ts` dynamically imports `staticAdapter.ts` only when `VITE_STATIC_MODE === 'true'`, so normal Docker production builds tree-shake the preview catalog out completely. Supports optional `api_base_url` / `PREVIEW_API_BASE_URL` override to point Pages at a live backend.
+
+## 2026-12-30 — Self-Hosted MVP Reliability & Store Sync Fixes (`fix/mvp-store-sync-and-polish`)
+
+1. **Islandwide Store Discovery & Startup Sync (`storeSync.ts`, `seed-stores.ts`, `index.ts`):**
+   - Removed the `out center 150;` Overpass truncation cap, extended the query to `node`/`way`/`relation` supermarkets and specialty chains, excluded petrol-kiosk convenience outlets (`FairPrice Xpress`, `Cheers`), enriched OSM branch names/addresses from OSM tags, and deduplicated OSM entries within 80m of curated seed branches.
+   - Expanded curated `SEED_STORES` (66 branches including Sheng Siong KINEX, DON DON DONKI PLQ, Haig Road Market, and additional heartland branches), made `seedDatabase()` run idempotently on every boot so persistent `/data/grocery.db` volumes pick up upgrades automatically, and added non-blocking background store sync on boot (`AUTO_SYNC_STORES=true`) plus an in-app **Sync SG Stores** button.
+2. **OneMap SGT Transit Routing & Geocoding Resilience (`onemap.ts`, `docker-compose.yml`):**
+   - Formatted OneMap `pt` date/time explicitly in `Asia/Singapore` (UTC+8) and set `TZ=Asia/Singapore` in `docker-compose.yml` so Docker's UTC default doesn't send midnight timestamps during SG daytime.
+   - Invalidated cached OneMap tokens on HTTP 401/403, added an OSM Nominatim postal-code fallback for exact 6-digit geocoding before `ONEMAP_EMAIL`/`ONEMAP_PASSWORD` are configured, and populated all Singapore postal sectors `01`–`83`.
+3. **Catalog, Resolver & Cart Polish (`ingredientResolver.ts`, `runPlanner.ts`, `client/`):**
+   - Guarded `ingredientResolver.ts` against SQLite `PRIMARY KEY` collisions when Ollama returns a display name slug matching another ingredient ID.
+   - Removed the silent 60-item cap in `IngredientsTab` (progressive "Show more"), fixed `'Oils & Sauces'` → `'Pantry & Sauces'` default weights, fixed gram input backspacing, stopped freezing stale `preferred_product_id` snapshots in Cart, aligned `runPlanner` default `userId` to `'local-user'`, used leg-by-leg `prevPoint` origins for multi-stop Google Maps links, and scoped Run Plan picked counts to active stops.

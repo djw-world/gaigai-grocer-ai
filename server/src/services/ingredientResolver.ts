@@ -192,7 +192,26 @@ export async function resolveIngredientsBatch(
       const est = estimatesByNorm.get(norm);
 
       if (usedOllama && est) {
-        const id = miss.existingRow?.id ?? slugifyId('ing', est.name || miss.query);
+        const targetNorm = miss.existingRow?.name_normalized ?? normalizeIngredientName(miss.query);
+        let id = miss.existingRow?.id ?? slugifyId('ing', est.name || miss.query);
+
+        // Guard against PK collision when Ollama returns a display name whose slug already belongs
+        // to a different canonical ingredient row (e.g. "chicken breast fillet" -> "Chicken Breast").
+        if (!miss.existingRow) {
+          const conflictingId = db
+            .prepare<string, { id: string; name_normalized: string }>(
+              `SELECT id, name_normalized FROM ingredients WHERE id = ?`
+            )
+            .get(id);
+          if (conflictingId && conflictingId.name_normalized !== targetNorm) {
+            const querySlug = slugifyId('ing', miss.query);
+            const queryConflict = db
+              .prepare<string, { id: string }>(`SELECT id FROM ingredients WHERE id = ?`)
+              .get(querySlug);
+            id = queryConflict ? `${querySlug}_${Date.now().toString(36)}` : querySlug;
+          }
+        }
+
         const existingMacrosFresh =
           miss.existingRow &&
           isFresh(miss.existingRow.macros_updated_at, config.macroCacheTtlDays, nowMs);
@@ -204,7 +223,7 @@ export async function resolveIngredientsBatch(
         const rowParams = {
           id,
           name: miss.existingRow?.name ?? est.name,
-          name_normalized: miss.existingRow?.name_normalized ?? normalizeIngredientName(miss.query),
+          name_normalized: targetNorm,
           category: est.category,
           default_store_tag: est.default_store_tag,
           macros_per_100g: JSON.stringify(finalMacros),

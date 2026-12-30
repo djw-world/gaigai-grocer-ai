@@ -60,7 +60,7 @@ export function useCart() {
           canonical_ingredient_id: item.canonical_ingredient_id,
           ingredient_name: item.ingredient_name ?? item.canonical_ingredient_id,
           serving_qty_g: item.serving_qty_g,
-          preferred_product_id: item.preferred_product_id ?? null,
+          preferred_product_id: null,
         })),
       };
       return { ...prev, meals: [...prev.meals, entry] };
@@ -118,8 +118,7 @@ export function useCart() {
           canonical_ingredient_id: ingredient.id,
           ingredient_name: ingredient.name,
           serving_qty_g: safeQty,
-          preferred_product_id:
-            preferredProductId ?? ingredient.preference?.preferred_product_id ?? null,
+          preferred_product_id: preferredProductId ?? null,
         };
         return { ...prev, individualItems: [...prev.individualItems, entry] };
       });

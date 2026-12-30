@@ -209,7 +209,7 @@ export interface RunPlanResponse {
     lat: number;
     lng: number;
     address: string;
-    geocode_source: 'onemap' | 'cache' | 'postal_sector_fallback';
+    geocode_source: 'onemap' | 'nominatim' | 'cache' | 'postal_sector_fallback';
   };
   mode: TransportMode;
   stops: StoreStop[];
@@ -220,6 +220,13 @@ export interface RunPlanResponse {
   total_sgd_max: number;
   total_sgd_avg: number;
   route_source: 'onemap' | 'estimated';
+  warnings: string[];
+}
+
+export interface StoreSyncSummary {
+  overpass_imported: number;
+  nea_imported: number;
+  total_stores: number;
   warnings: string[];
 }
 

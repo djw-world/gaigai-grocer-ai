@@ -7,6 +7,7 @@ import {
   Footprints,
   MapPin,
   Navigation,
+  RefreshCw,
   TrainFront,
   X,
 } from 'lucide-react';
@@ -20,7 +21,7 @@ import {
   type StoreTag,
   type TransportMode,
 } from '@sg-grocer/shared';
-import { fetchRunPlan } from '../api/client';
+import { fetchRunPlan, IS_STATIC_PREVIEW, refreshStores } from '../api/client';
 import { OneMapView } from './OneMapView';
 
 interface RunPlanOverlayProps {
@@ -41,6 +42,13 @@ const STORE_TAG_LABELS: Record<StoreTag, string> = {
   specialty_baking_health: 'Specialty Baking & Health',
   japanese_asian: 'Japanese & Asian',
   wet_market: 'NEA Wet Market',
+};
+
+const MODE_LABELS: Record<TransportMode, string> = {
+  walk: 'WALK',
+  drive: 'DRIVE',
+  cycle: 'CYCLE',
+  pt: 'TRANSIT',
 };
 
 const POSTAL_STORAGE_KEY = 'sg_grocer_postal_v1';
@@ -75,12 +83,14 @@ export function RunPlanOverlay({
   const [mode, setMode] = useState<TransportMode>('walk');
   const [plan, setPlan] = useState<RunPlanResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [syncingStores, setSyncingStores] = useState(false);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedStop, setSelectedStop] = useState<number | null>(null);
   const [checkedKeys, setCheckedKeys] = useState<Record<string, boolean>>({});
 
   const runLookup = useCallback(
-    async (targetPostal: string, targetMode: TransportMode) => {
+    async (targetPostal: string, targetMode: TransportMode, resetChecklist = false) => {
       const cleaned = targetPostal.trim();
       if (!isValidSgPostalCode(cleaned)) {
         setError('Enter a valid 6-digit Singapore postal code (e.g. 238839 or 529510).');
@@ -117,6 +127,9 @@ export function RunPlanOverlay({
         });
         setPlan(result);
         setSelectedStop(result.stops[0]?.stop_number ?? null);
+        if (resetChecklist) {
+          setCheckedKeys({});
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to plan grocery run.');
       } finally {
@@ -142,6 +155,27 @@ export function RunPlanOverlay({
     }
   };
 
+  const handleRefreshStores = async () => {
+    setSyncingStores(true);
+    setSyncNote(null);
+    setError(null);
+    try {
+      const summary = await refreshStores();
+      const note =
+        summary.warnings.length > 0
+          ? `Store catalog has ${summary.total_stores} branches (${summary.warnings[0]})`
+          : `Synced ${summary.total_stores} Singapore store branches (+${summary.overpass_imported} OSM, +${summary.nea_imported} NEA).`;
+      setSyncNote(note);
+      if (isValidSgPostalCode(postalCode)) {
+        await runLookup(postalCode, mode);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to refresh Singapore stores.');
+    } finally {
+      setSyncingStores(false);
+    }
+  };
+
   const toggleItemChecked = (stopNumber: number, ingredientId: string) => {
     const key = `${stopNumber}:${ingredientId}`;
     setCheckedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -150,7 +184,15 @@ export function RunPlanOverlay({
   const totalPackRows = plan
     ? plan.stops.reduce((acc, s) => acc + s.items.length, 0)
     : 0;
-  const totalChecked = Object.values(checkedKeys).filter(Boolean).length;
+  const totalChecked = plan
+    ? plan.stops.reduce(
+        (acc, s) =>
+          acc +
+          s.items.filter((item) => Boolean(checkedKeys[`${s.stop_number}:${item.canonical_ingredient_id}`]))
+            .length,
+        0
+      )
+    : 0;
 
   return (
     <div
@@ -185,12 +227,28 @@ export function RunPlanOverlay({
           className="card stack-sm"
           onSubmit={(e) => {
             e.preventDefault();
-            void runLookup(postalCode, mode);
+            void runLookup(postalCode, mode, plan?.origin.postal_code !== postalCode.trim());
           }}
         >
-          <label htmlFor="sg-postal-input" className="field-label" style={{ marginBottom: 0 }}>
-            Singapore Postal Code (6 digits)
-          </label>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <label htmlFor="sg-postal-input" className="field-label" style={{ marginBottom: 0 }}>
+              Singapore Postal Code (6 digits)
+            </label>
+            {!IS_STATIC_PREVIEW && (
+              <button
+                id="sync-sg-stores-btn"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={syncingStores}
+                onClick={handleRefreshStores}
+                style={{ fontSize: '0.74rem', padding: '4px 8px' }}
+                title="Refresh islandwide Singapore supermarkets & NEA markets from OpenStreetMap"
+              >
+                <RefreshCw size={13} />
+                {syncingStores ? 'Syncing...' : 'Sync SG Stores'}
+              </button>
+            )}
+          </div>
           <div className="postal-input-row">
             <input
               id="sg-postal-input"
@@ -220,7 +278,7 @@ export function RunPlanOverlay({
                 className={`chip sample-postal-chip ${postalCode === sample.code ? 'active' : ''}`}
                 onClick={() => {
                   setPostalCode(sample.code);
-                  void runLookup(sample.code, mode);
+                  void runLookup(sample.code, mode, plan?.origin.postal_code !== sample.code);
                 }}
               >
                 {sample.label} ({sample.code})
@@ -264,6 +322,7 @@ export function RunPlanOverlay({
             </div>
           </div>
 
+          {syncNote && <div className="alert alert-info">{syncNote}</div>}
           {error && <div className="alert alert-error">{error}</div>}
         </form>
 
@@ -287,7 +346,7 @@ export function RunPlanOverlay({
                 <div className="trip-summary-value">{plan.stops.length}</div>
               </div>
               <div className="trip-summary-cell">
-                <div className="trip-summary-label">Route ({mode.toUpperCase()})</div>
+                <div className="trip-summary-label">Route ({MODE_LABELS[mode]})</div>
                 <div className="trip-summary-value">
                   {formatDistance(plan.total_distance_m)} · {formatDuration(plan.total_duration_s)}
                 </div>

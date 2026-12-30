@@ -49,8 +49,12 @@ Open `http://localhost:5173` on desktop or mobile emulator.
    - `OLLAMA_BASE_URL` — e.g. `http://host.docker.internal:11434` (Windows Docker Desktop / local host) or `http://<truenas-lan-ip>:11434` (TrueNAS SCALE LAN Ollama).
    - `OLLAMA_MODEL=ornith:9b`
 
-2. Start with Docker Compose:
+2. Start with Docker Compose (either pull the prebuilt GHCR image or build locally):
    ```bash
+   # Pull latest published image from GHCR (published via Actions → Release App / Publish to GHCR)
+   docker compose pull && docker compose up -d
+
+   # Or build locally from source
    docker compose up -d --build
    ```
    Or include a bundled Ollama container:
@@ -61,8 +65,13 @@ Open `http://localhost:5173` on desktop or mobile emulator.
 
 3. Persistent SQLite storage is stored in the `grocery_data` Docker volume at `/data/grocery.db`.
 
+### CI/CD & GHCR Releases
+- **Release & Publish:** Run **Actions → Release App** (`major` / `minor` / `patch` / `prerelease`) to verify (`typecheck`, `lint`, `test`), bump workspace versions, tag `vX.Y.Z`, and push `ghcr.io/djw-world/gaigai-grocer-ai:<version>` + `:latest`.
+- **Manual Publish:** Run **Actions → Publish to GHCR** to build and push an image directly.
+- See [docs/ghcr-workflow-setup.md](./docs/ghcr-workflow-setup.md) for namespace variables (`GHCR_NAMESPACE`), permissions, and troubleshooting.
+
 ### TrueNAS SCALE Tips
-- Deploy as a **Custom App (YAML / Docker Compose)** pointing `grocery_data` to a host dataset (e.g., `/mnt/pool/apps/sg-grocer/data:/data`) for easy ZFS snapshots.
+- Deploy as a **Custom App (YAML / Docker Compose)** using `ghcr.io/djw-world/gaigai-grocer-ai:latest` (or a pinned version tag) and pointing `grocery_data` to a host dataset (e.g., `/mnt/pool/apps/sg-grocer/data:/data`) for easy ZFS snapshots.
 - Set `OLLAMA_BASE_URL` to your existing TrueNAS Ollama app internal service URL or LAN IP.
 
 ## Verification & Quality Checks

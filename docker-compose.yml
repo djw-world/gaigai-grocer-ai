@@ -1,5 +1,6 @@
 services:
   app:
+    image: ghcr.io/${GHCR_NAMESPACE:-djw-world}/gaigai-grocer-ai:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile

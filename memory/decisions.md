@@ -14,3 +14,14 @@
    - Express serves both `/api/*` and the built Vite SPA on port `3000` for trivial TrueNAS SCALE deployment; `OLLAMA_BASE_URL` defaults to host/LAN Ollama (`ornith:9b`), with an optional `ollama` Docker Compose profile.
 6. **Target Repo Path:**
    - PRD references `/projects/sg-grocery-macro-helper`; implemented in the connected project repository `djw-world/gaigai-grocer-ai` on branch `agent/sg-grocery-macro-helper`.
+
+## 2026-12-30 — GHCR Deployment Pipeline (`chore/ghcr-deployment-pipeline`)
+
+1. **Mirrored `djw-world/home` GHCR Release Architecture:**
+   - Added `.github/workflows/publish-to-ghcr.yml` (reusable `workflow_call` + manual `workflow_dispatch`, Buildx with GHA cache, `GITHUB_TOKEN`, `vars.GHCR_NAMESPACE || github.repository_owner` lowercased) and `.github/workflows/release.yml` (manual `workflow_dispatch` with `major`/`minor`/`patch`/`prerelease`).
+2. **Adapted Release Tagging from Nx/pnpm to npm Workspaces:**
+   - Because this repository uses npm workspaces (`shared`, `server`, `client`) rather than Nx + pnpm, `release.yml` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, bumps versions across root + workspaces via `npm version`, commits/tags `vX.Y.Z`, and passes the exact tag ref + version to `publish-to-ghcr.yml`.
+3. **Prerelease Safety & Compose Image Reference:**
+   - Prerelease tags containing `-` do not overwrite `:latest`. `docker-compose.yml` adds `image: ghcr.io/${GHCR_NAMESPACE:-djw-world}/gaigai-grocer-ai:${IMAGE_TAG:-latest}` alongside `build:` so hosts (e.g. TrueNAS SCALE) can pull directly or build locally.
+4. **Ignore-File Fix & Build Blocker Discovered:**
+   - Local `docker build` revealed that unanchored `data/` in `.gitignore` and `data` in `.dockerignore` excluded `server/src/data/seed-*.ts` from PR #1, so `main` currently fails `tsc` on `server/src/db/seed.ts`. Anchored both rules to `/data` so restored seed files will be tracked and included in Docker builds.

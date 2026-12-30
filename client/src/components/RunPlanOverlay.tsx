@@ -191,35 +191,33 @@ export function RunPlanOverlay({
           <label htmlFor="sg-postal-input" className="field-label" style={{ marginBottom: 0 }}>
             Singapore Postal Code (6 digits)
           </label>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="postal-input-row">
             <input
               id="sg-postal-input"
               type="text"
               inputMode="numeric"
               maxLength={6}
               placeholder="e.g. 238839"
-              className="text-input"
-              style={{ fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', fontWeight: 600 }}
+              className="text-input postal-code-input"
               value={postalCode}
               onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             />
             <button
               id="plan-route-submit-btn"
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary postal-submit-btn"
               disabled={loading}
             >
               <Navigation size={15} /> {loading ? 'Routing...' : 'Plan Run'}
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div className="sample-postal-grid">
             {SAMPLE_SG_POSTALS.map((sample) => (
               <button
                 key={sample.code}
                 type="button"
-                className="chip"
-                style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                className={`chip sample-postal-chip ${postalCode === sample.code ? 'active' : ''}`}
                 onClick={() => {
                   setPostalCode(sample.code);
                   void runLookup(sample.code, mode);
@@ -283,44 +281,23 @@ export function RunPlanOverlay({
             />
 
             {/* Trip Summary Bar */}
-            <div
-              className="card"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 8,
-                textAlign: 'center',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                  Stops
-                </div>
-                <div style={{ fontSize: '1.05rem', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
-                  {plan.stops.length}
-                </div>
+            <div className="card trip-summary-grid">
+              <div className="trip-summary-cell">
+                <div className="trip-summary-label">Stops</div>
+                <div className="trip-summary-value">{plan.stops.length}</div>
               </div>
-              <div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                  Route ({mode.toUpperCase()})
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>
+              <div className="trip-summary-cell">
+                <div className="trip-summary-label">Route ({mode.toUpperCase()})</div>
+                <div className="trip-summary-value">
                   {formatDistance(plan.total_distance_m)} · {formatDuration(plan.total_duration_s)}
                 </div>
               </div>
-              <div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                  Est. Checkout
-                </div>
-                <div
-                  style={{
-                    fontSize: '0.92rem',
-                    fontWeight: 800,
-                    fontFamily: 'var(--font-mono)',
-                    color: 'var(--brand-primary-ink)',
-                  }}
-                >
-                  {formatSgdRange(plan.total_sgd_min, plan.total_sgd_max)}
+              <div className="trip-summary-cell">
+                <div className="trip-summary-label">Est. Checkout</div>
+                <div className="trip-summary-value trip-summary-price">
+                  {Math.abs(plan.total_sgd_max - plan.total_sgd_min) < 0.01
+                    ? `S$${plan.total_sgd_min.toFixed(2)}`
+                    : `S$${plan.total_sgd_min.toFixed(2)}–${plan.total_sgd_max.toFixed(2)}`}
                 </div>
               </div>
             </div>
@@ -329,20 +306,9 @@ export function RunPlanOverlay({
               <div className="alert alert-warn">{plan.warnings.join(' ')}</div>
             )}
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                color: 'var(--ink-secondary)',
-              }}
-            >
-              <span>
-                Start: {plan.origin.address}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <div className="run-start-meta">
+              <span className="run-start-address">Start: {plan.origin.address}</span>
+              <span className="run-picked-pill">
                 <CheckCircle2 size={14} color="var(--brand-primary)" /> {totalChecked}/
                 {totalPackRows} picked
               </span>
@@ -359,18 +325,12 @@ export function RunPlanOverlay({
                     className={`stop-card stack-sm ${isSelected ? 'selected' : ''}`}
                     onClick={() => setSelectedStop(stop.stop_number)}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                      }}
-                    >
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <div className="stop-card-header">
+                      <div className="stop-card-title-group">
                         <span
                           className="stop-number-dot"
                           style={{
+                            marginTop: 1,
                             background:
                               stop.store.store_tag === 'general_supermarket'
                                 ? 'var(--brand-primary)'
@@ -379,8 +339,8 @@ export function RunPlanOverlay({
                         >
                           {stop.stop_number}
                         </span>
-                        <div>
-                          <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.3 }}>
                             {stop.store.branch_name}
                           </h3>
                           <div
@@ -389,7 +349,7 @@ export function RunPlanOverlay({
                               flexWrap: 'wrap',
                               gap: 6,
                               alignItems: 'center',
-                              marginTop: 4,
+                              marginTop: 5,
                             }}
                           >
                             <span className={`badge badge-store-${stop.store.store_tag}`}>
@@ -402,24 +362,26 @@ export function RunPlanOverlay({
                           </div>
                           <div
                             style={{
-                              fontSize: '0.75rem',
+                              fontSize: '0.74rem',
                               color: 'var(--ink-muted)',
-                              marginTop: 3,
+                              marginTop: 4,
                               display: 'flex',
-                              alignItems: 'center',
+                              alignItems: 'flex-start',
                               gap: 4,
+                              lineHeight: 1.35,
                             }}
                           >
-                            <MapPin size={12} /> {stop.store.address}
+                            <MapPin size={12} style={{ marginTop: 2, flexShrink: 0 }} />
+                            <span>{stop.store.address}</span>
                           </div>
                         </div>
                       </div>
 
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div className="stop-card-subtotal">
                         <div className="pack-price">
                           {formatSgdRange(stop.subtotal_sgd_min, stop.subtotal_sgd_max)}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                        <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
                           stop subtotal
                         </div>
                       </div>

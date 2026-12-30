@@ -944,11 +944,156 @@ button {
 }
 
 .sg-pin-origin {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #171d1a;
   color: #ffffff;
   border: 3px solid #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
+
+.sg-offline-label {
+  background: transparent;
+  border: none;
+  text-align: center;
+  pointer-events: none;
+}
+
+.sg-offline-label span {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #6b675c;
+  background: rgba(239, 234, 224, 0.85);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+/* Run Plan Layout Alignment */
+.postal-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.postal-code-input {
+  height: 42px;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.postal-submit-btn {
+  height: 42px;
+  padding: 0 16px;
+}
+
+.sample-postal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.sample-postal-chip {
+  width: 100%;
+  text-align: center;
+  padding: 6px 8px;
+  font-size: 0.74rem;
+}
+
+.segmented-btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.trip-summary-grid {
+  display: grid;
+  grid-template-columns: 0.65fr 1.15fr 1.2fr;
+  align-items: center;
+  padding: 12px 8px;
+}
+
+.trip-summary-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.trip-summary-cell + .trip-summary-cell {
+  border-left: 1px solid var(--border-hairline);
+}
+
+.trip-summary-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.trip-summary-value {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trip-summary-price {
+  color: var(--brand-primary-ink);
+}
+
+.run-start-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.run-start-address {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.run-picked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.stop-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stop-card-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.stop-card-subtotal {
+  text-align: right;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+

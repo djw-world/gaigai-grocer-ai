@@ -248,11 +248,20 @@ function buildEstimatedRouteLeg(
 export class OneMapService {
   private token: string | null = null;
   private tokenExpiresAtMs = 0;
+  private lastAuthError: string | null = null;
 
   constructor(
     private readonly db: Database.Database,
     private readonly config: AppConfig
   ) {}
+
+  isConfigured(): boolean {
+    return Boolean(this.config.onemapEmail && this.config.onemapPassword);
+  }
+
+  getLastAuthError(): string | null {
+    return this.lastAuthError;
+  }
 
   private clearToken(): void {
     this.token = null;
@@ -260,7 +269,7 @@ export class OneMapService {
   }
 
   private async getValidToken(): Promise<string | null> {
-    if (!this.config.onemapEmail || !this.config.onemapPassword) {
+    if (!this.isConfigured()) {
       return null;
     }
 
@@ -282,14 +291,23 @@ export class OneMapService {
         }),
       });
 
-      if (!res.ok) return null;
+      if (!res.ok) {
+        this.lastAuthError = `HTTP ${res.status} from OneMap auth — check ONEMAP_EMAIL/ONEMAP_PASSWORD and account email confirmation`;
+        console.warn(`OneMap authentication failed: ${this.lastAuthError}`);
+        return null;
+      }
       const data = (await res.json()) as {
         access_token?: string;
         expiry_timestamp?: string | number;
       };
-      if (!data.access_token) return null;
+      if (!data.access_token) {
+        this.lastAuthError = 'OneMap auth response did not include an access_token';
+        console.warn(`OneMap authentication failed: ${this.lastAuthError}`);
+        return null;
+      }
 
       this.token = data.access_token;
+      this.lastAuthError = null;
       const parsedExpiry = Number(data.expiry_timestamp);
       // OneMap expiry_timestamp is Unix seconds (~3 days)
       this.tokenExpiresAtMs =
@@ -297,7 +315,9 @@ export class OneMapService {
           ? parsedExpiry * 1000
           : Date.now() + 3 * 24 * 60 * 60 * 1000;
       return this.token;
-    } catch {
+    } catch (err) {
+      this.lastAuthError = err instanceof Error ? err.message : 'network error';
+      console.warn(`OneMap authentication error: ${this.lastAuthError}`);
       return null;
     } finally {
       clearTimeout(timer);

@@ -1,60 +1,268 @@
+/* ==========================================================================
+   GaiGai Grocer — Material 3 Expressive (Antigravity / Pixel) Design Tokens
+   Brand Seed Hex: #166547 (Pandan Emerald) | Tertiary Accent: #C66232 (Spice)
+   Reference: .agents/skills/design-system/DESIGN.md
+   ========================================================================== */
+
 :root {
-  /* Palette: Warm Singapore Market Editorial */
-  --bg-canvas: #f6f3ec;
-  --bg-surface: #ffffff;
-  --bg-subtle: #efebe1;
-  --bg-muted: #e6e0d3;
+  color-scheme: light dark;
 
-  --ink-primary: #171d1a;
-  --ink-secondary: #4e5953;
-  --ink-muted: #76827b;
+  /* ── Typography Scale (M3 Expressive) ──────────────────────────────────── */
+  --font-sans: 'Google Sans Flex', 'Google Sans', 'Inter', 'Roboto', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo,
+    monospace;
 
-  /* Pandan Emerald Primary */
-  --brand-primary: #166547;
-  --brand-primary-hover: #115038;
-  --brand-primary-soft: #e6f2ec;
-  --brand-primary-ink: #0f4732;
+  --type-display-size: 1.75rem; /* 28px */
+  --type-display-line: 2.125rem; /* 34px */
+  --type-display-weight: 600;
+  --type-display-tracking: -0.02em;
 
-  /* Terracotta / Spice Accent */
-  --accent-warm: #c66232;
-  --accent-warm-soft: #faeae2;
+  --type-title-lg-size: 1.25rem; /* 20px */
+  --type-title-lg-line: 1.625rem; /* 26px */
+  --type-title-lg-weight: 600;
 
-  /* Macro Semantic Tones (restrained, high legibility) */
+  --type-title-md-size: 1rem; /* 16px */
+  --type-title-md-line: 1.375rem; /* 22px */
+  --type-title-md-weight: 600;
+
+  --type-body-md-size: 0.9375rem; /* 15px */
+  --type-body-sm-size: 0.875rem; /* 14px */
+  --type-body-line: 1.375rem; /* 22px */
+
+  --type-label-md-size: 0.8125rem; /* 13px */
+  --type-label-sm-size: 0.75rem; /* 12px */
+  --type-label-weight: 500;
+  --type-label-tracking: 0.01em;
+
+  --type-mono-size: 0.8125rem; /* 13px */
+  --type-mono-line: 1.25rem; /* 20px */
+
+  /* ── Spacing Grid (4px increments) ─────────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ── Shape & Corner Radii ──────────────────────────────────────────────── */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-card: 22px;
+  --radius-sheet: 28px;
+  --radius-pill: 9999px;
+
+  /* ── Layout & Touch Targets ────────────────────────────────────────────── */
+  --touch-target: 48px;
+  --nav-height: 76px;
+  --app-max-width: 880px;
+
+  /* ── Subtle Elevation (Tonal Containment Preferred) ────────────────────── */
+  --shadow-floating: 0 6px 20px color-mix(in srgb, var(--md-sys-color-scrim) 18%, transparent);
+  --shadow-pin: 0 3px 10px color-mix(in srgb, var(--md-sys-color-scrim) 30%, transparent);
+
+  /* ── Light Theme (Pixel Daytime Default — Seed #166547) ────────────────── */
+  --md-sys-color-background: #f6fbf6;
+  --md-sys-color-surface: #f6fbf6;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f0f5f0;
+  --md-sys-color-surface-container: #eaefea;
+  --md-sys-color-surface-container-high: #e4eae4;
+  --md-sys-color-surface-container-highest: #dee4de;
+
+  --md-sys-color-primary: #166547;
+  --md-sys-color-primary-hover: #115239;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #a6f2cb;
+  --md-sys-color-on-primary-container: #002114;
+
+  --md-sys-color-secondary: #4d6355;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #d0e8d5;
+  --md-sys-color-on-secondary-container: #0b1f15;
+
+  --md-sys-color-tertiary: #9a431b;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ffdbcc;
+  --md-sys-color-on-tertiary-container: #360f00;
+
+  --md-sys-color-on-surface: #181d1a;
+  --md-sys-color-on-surface-variant: #404943;
+  --md-sys-color-outline: #707973;
+  --md-sys-color-outline-variant: #c0c9c1;
+
+  --md-sys-color-inverse-surface: #2d322e;
+  --md-sys-color-inverse-on-surface: #edf2ed;
+
+  --md-sys-color-error: #b3261e;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #f9dedc;
+  --md-sys-color-on-error-container: #410e0b;
+
+  --md-sys-color-warning-container: #fcefc7;
+  --md-sys-color-on-warning-container: #5c4300;
+  --md-sys-color-scrim: #000000;
+
+  /* ── Domain Semantic Tones (Light) ─────────────────────────────────────── */
   --macro-p: #166547;
-  --macro-c: #b46a18;
-  --macro-f: #9b4b3a;
+  --macro-c: #9a5a0a;
+  --macro-f: #9a431b;
 
-  /* Store Category Tones */
-  --store-general-bg: #e6f2ec;
-  --store-general-fg: #14573d;
-  --store-specialty-bg: #faeae2;
-  --store-specialty-fg: #9a431b;
-  --store-jp-bg: #e9eef7;
-  --store-jp-fg: #26487d;
-  --store-wet-bg: #f3eedb;
-  --store-wet-fg: #755b14;
+  --store-general-bg: #d0e8d5;
+  --store-general-fg: #0b3d28;
+  --store-specialty-bg: #ffdbcc;
+  --store-specialty-fg: #6e2b0c;
+  --store-jp-bg: #d8e6fb;
+  --store-jp-fg: #1a3f6e;
+  --store-wet-bg: #f5e9c2;
+  --store-wet-fg: #5a440b;
 
-  --border-hairline: #e4dfd3;
-  --border-strong: #cfc8b8;
+  /* Map Polylines & Offline Cartographic Grid (Light) */
+  --map-route-primary: #166547;
+  --map-route-secondary: #c66232;
+  --map-pin-fg: #ffffff;
+  --map-pin-border: #ffffff;
+  --map-grid-bg: #edf2ed;
+  --map-grid-line: #dce4dd;
+  --map-grid-border: #cbd5cd;
+  --map-grid-arterial: #e2e9e3;
+}
 
-  --danger: #b8332a;
-  --danger-soft: #fbeae9;
+/* ── Dark Theme (Primary Antigravity Feel — Seed #166547) ───────────────── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --md-sys-color-background: #101412;
+    --md-sys-color-surface: #101412;
+    --md-sys-color-surface-container-lowest: #0b0f0d;
+    --md-sys-color-surface-container-low: #181d1a;
+    --md-sys-color-surface-container: #1c211e;
+    --md-sys-color-surface-container-high: #262b28;
+    --md-sys-color-surface-container-highest: #313633;
 
-  /* Typography */
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --md-sys-color-primary: #8bd6b0;
+    --md-sys-color-primary-hover: #a0e3c0;
+    --md-sys-color-on-primary: #003824;
+    --md-sys-color-primary-container: #005237;
+    --md-sys-color-on-primary-container: #a6f2cb;
 
-  /* Spacing & Radii */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-pill: 999px;
+    --md-sys-color-secondary: #b4ccb9;
+    --md-sys-color-on-secondary: #203528;
+    --md-sys-color-secondary-container: #364b3e;
+    --md-sys-color-on-secondary-container: #d0e8d5;
 
-  --shadow-sm: 0 1px 2px rgba(23, 29, 26, 0.05);
-  --shadow-md: 0 6px 20px rgba(23, 29, 26, 0.08);
-  --shadow-lg: 0 14px 36px rgba(23, 29, 26, 0.14);
+    --md-sys-color-tertiary: #ffb594;
+    --md-sys-color-on-tertiary: #552006;
+    --md-sys-color-tertiary-container: #723519;
+    --md-sys-color-on-tertiary-container: #ffdbcc;
 
-  --nav-height: 68px;
-  --app-max-width: 560px;
+    --md-sys-color-on-surface: #e1e3df;
+    --md-sys-color-on-surface-variant: #bfc9c1;
+    --md-sys-color-outline: #8a938c;
+    --md-sys-color-outline-variant: #404943;
+
+    --md-sys-color-inverse-surface: #e1e3df;
+    --md-sys-color-inverse-on-surface: #2d322e;
+
+    --md-sys-color-error: #ffb4ab;
+    --md-sys-color-on-error: #690005;
+    --md-sys-color-error-container: #93000a;
+    --md-sys-color-on-error-container: #ffdad6;
+
+    --md-sys-color-warning-container: #4a3800;
+    --md-sys-color-on-warning-container: #f7df92;
+    --md-sys-color-scrim: #000000;
+
+    --macro-p: #8bd6b0;
+    --macro-c: #f2c272;
+    --macro-f: #f2a48b;
+
+    --store-general-bg: #005237;
+    --store-general-fg: #a6f2cb;
+    --store-specialty-bg: #723519;
+    --store-specialty-fg: #ffdbcc;
+    --store-jp-bg: #244266;
+    --store-jp-fg: #d3e4ff;
+    --store-wet-bg: #4d3e14;
+    --store-wet-fg: #f7df96;
+
+    --map-route-primary: #166547;
+    --map-route-secondary: #d46b38;
+    --map-pin-border: #181d1a;
+    --map-grid-bg: #181d1a;
+    --map-grid-line: #232a26;
+    --map-grid-border: #313a34;
+    --map-grid-arterial: #1f2622;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --md-sys-color-background: #101412;
+  --md-sys-color-surface: #101412;
+  --md-sys-color-surface-container-lowest: #0b0f0d;
+  --md-sys-color-surface-container-low: #181d1a;
+  --md-sys-color-surface-container: #1c211e;
+  --md-sys-color-surface-container-high: #262b28;
+  --md-sys-color-surface-container-highest: #313633;
+
+  --md-sys-color-primary: #8bd6b0;
+  --md-sys-color-primary-hover: #a0e3c0;
+  --md-sys-color-on-primary: #003824;
+  --md-sys-color-primary-container: #005237;
+  --md-sys-color-on-primary-container: #a6f2cb;
+
+  --md-sys-color-secondary: #b4ccb9;
+  --md-sys-color-on-secondary: #203528;
+  --md-sys-color-secondary-container: #364b3e;
+  --md-sys-color-on-secondary-container: #d0e8d5;
+
+  --md-sys-color-tertiary: #ffb594;
+  --md-sys-color-on-tertiary: #552006;
+  --md-sys-color-tertiary-container: #723519;
+  --md-sys-color-on-tertiary-container: #ffdbcc;
+
+  --md-sys-color-on-surface: #e1e3df;
+  --md-sys-color-on-surface-variant: #bfc9c1;
+  --md-sys-color-outline: #8a938c;
+  --md-sys-color-outline-variant: #404943;
+
+  --md-sys-color-inverse-surface: #e1e3df;
+  --md-sys-color-inverse-on-surface: #2d322e;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+
+  --md-sys-color-warning-container: #4a3800;
+  --md-sys-color-on-warning-container: #f7df92;
+  --md-sys-color-scrim: #000000;
+
+  --macro-p: #8bd6b0;
+  --macro-c: #f2c272;
+  --macro-f: #f2a48b;
+
+  --store-general-bg: #005237;
+  --store-general-fg: #a6f2cb;
+  --store-specialty-bg: #723519;
+  --store-specialty-fg: #ffdbcc;
+  --store-jp-bg: #244266;
+  --store-jp-fg: #d3e4ff;
+  --store-wet-bg: #4d3e14;
+  --store-wet-fg: #f7df96;
+
+  --map-route-primary: #166547;
+  --map-route-secondary: #d46b38;
+  --map-pin-border: #181d1a;
+  --map-grid-bg: #181d1a;
+  --map-grid-line: #232a26;
+  --map-grid-border: #313a34;
+  --map-grid-arterial: #1f2622;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }

@@ -262,12 +262,13 @@ export function NewMenuModal({
       aria-labelledby="new-menu-title"
     >
       <div className="modal-sheet">
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="overlay-header">
           <div>
-            <h2 id="new-menu-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+            <h2 id="new-menu-title" className="overlay-title">
               {isEditing ? 'Edit Custom Menu' : 'New Custom Menu'}
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+            <p className="overlay-subtitle">
               {isEditing
                 ? 'Update details, swap ingredients, or adjust serving grams — macros update automatically'
                 : 'Add ingredients manually per serving — macros calculate automatically'}
@@ -276,7 +277,7 @@ export function NewMenuModal({
           <button
             id="close-new-menu-btn"
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-ghost btn-icon-lg"
             aria-label={isEditing ? 'Close edit menu modal' : 'Close new menu modal'}
             onClick={onClose}
           >
@@ -325,7 +326,7 @@ export function NewMenuModal({
                 className={`segmented-btn ${visibility === 'private' ? 'active' : ''}`}
                 onClick={() => setVisibility('private')}
               >
-                <Lock size={14} /> Private (Only Me)
+                <Lock size={15} /> Private (Only Me)
               </button>
               <button
                 id="visibility-public-btn"
@@ -333,7 +334,7 @@ export function NewMenuModal({
                 className={`segmented-btn ${visibility === 'public' ? 'active' : ''}`}
                 onClick={() => setVisibility('public')}
               >
-                <Globe size={14} /> Public (Shared)
+                <Globe size={15} /> Public (Shared)
               </button>
             </div>
           </div>
@@ -364,27 +365,11 @@ export function NewMenuModal({
             </label>
 
             {swappingItem && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '6px 10px',
-                  borderRadius: 8,
-                  background: 'rgba(22, 101, 71, 0.08)',
-                  fontSize: '0.78rem',
-                  color: 'var(--brand-primary)',
-                  fontWeight: 600,
-                }}
-              >
-                <span>
-                  Search and pick a replacement for {swappingItem.ingredient.name}
-                </span>
+              <div className="swap-banner">
+                <span>Search and pick a replacement for {swappingItem.ingredient.name}</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  style={{ padding: '2px 8px', height: 24 }}
                   onClick={() => setSwappingIngredientId(null)}
                 >
                   Cancel
@@ -393,7 +378,7 @@ export function NewMenuModal({
             )}
 
             <div className="search-box" style={{ marginBottom: 0 }}>
-              <Search size={16} className="search-box-icon" />
+              <Search size={17} className="search-box-icon" />
               <input
                 ref={searchInputRef}
                 id="menu-ing-search"
@@ -409,7 +394,7 @@ export function NewMenuModal({
               />
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <div className="chip-picker-wrap">
               {filteredIngredients.map((ing) => {
                 const alreadyAdded =
                   ing.id !== swappingIngredientId &&
@@ -422,36 +407,23 @@ export function NewMenuModal({
                     className="btn btn-secondary btn-sm"
                     onClick={() => selectIngredient(ing)}
                   >
-                    {swappingItem ? <ArrowLeftRight size={13} /> : <Plus size={13} />} {ing.name}
+                    {swappingItem ? <ArrowLeftRight size={14} /> : <Plus size={14} />} {ing.name}
                   </button>
                 );
               })}
             </div>
 
             {items.length > 0 && (
-              <div className="stack-sm" style={{ marginTop: 6 }}>
+              <div className="stack-sm" style={{ marginTop: 8 }}>
                 {items.map((it) => {
                   const isBeingSwapped = swappingIngredientId === it.ingredient.id;
                   return (
                     <div
                       key={it.ingredient.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        padding: '7px 9px',
-                        borderRadius: 8,
-                        background: isBeingSwapped
-                          ? 'rgba(22, 101, 71, 0.1)'
-                          : 'var(--bg-canvas)',
-                        outline: isBeingSwapped ? '1px solid var(--brand-primary)' : 'none',
-                      }}
+                      className={`draft-item-row ${isBeingSwapped ? 'swapping' : ''}`}
                     >
-                      <span style={{ fontSize: '0.84rem', fontWeight: 600, flex: 1 }}>
-                        {it.ingredient.name}
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span className="draft-item-name">{it.ingredient.name}</span>
+                      <div className="action-group">
                         <input
                           type="number"
                           min={1}
@@ -461,10 +433,9 @@ export function NewMenuModal({
                           value={it.qtyInput}
                           onChange={(e) => updateQty(it.ingredient.id, e.target.value)}
                           onBlur={() => normalizeQtyOnBlur(it.ingredient.id)}
-                          className="text-input"
-                          style={{ width: 72, height: 32, padding: '0 8px', textAlign: 'right' }}
+                          className="text-input text-input-compact"
                         />
-                        <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>g</span>
+                        <span className="meta-text">g</span>
                         <button
                           type="button"
                           className="btn btn-ghost btn-icon"
@@ -472,7 +443,7 @@ export function NewMenuModal({
                           title={`Swap ${it.ingredient.name}`}
                           onClick={() => startSwap(it.ingredient.id)}
                         >
-                          <ArrowLeftRight size={14} />
+                          <ArrowLeftRight size={15} />
                         </button>
                         <button
                           type="button"
@@ -503,7 +474,7 @@ export function NewMenuModal({
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
+          <div className="modal-footer-actions">
             <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>
               Cancel
             </button>

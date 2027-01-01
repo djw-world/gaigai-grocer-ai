@@ -86,7 +86,7 @@ export function CartTab({
 
       {isEmpty ? (
         <div className="empty-state">
-          <ShoppingBag size={30} color="var(--ink-muted)" />
+          <ShoppingBag size={32} color="var(--md-sys-color-on-surface-variant)" />
           <h3>Your cart is empty</h3>
           <p>
             Add a few Singapore meals or individual ingredients to see per-meal macros,
@@ -128,31 +128,29 @@ export function CartTab({
                 <div className="cart-meal-header">
                   <div style={{ flex: 1 }}>
                     <h2 className="meal-card-title">{meal.name}</h2>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                    <span className="meta-text">
                       {meal.servings} {meal.servings === 1 ? 'serving' : 'servings'} planned
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="action-group">
                     <div className="stepper" aria-label={`Servings for ${meal.name}`}>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        style={{ width: 26, height: 26 }}
                         aria-label={`Decrease servings for ${meal.name}`}
                         onClick={() => onUpdateMealServings(meal.cart_entry_id, -1)}
                       >
-                        <Minus size={13} />
+                        <Minus size={15} />
                       </button>
                       <span className="stepper-val">{meal.servings}</span>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        style={{ width: 26, height: 26 }}
                         aria-label={`Increase servings for ${meal.name}`}
                         onClick={() => onUpdateMealServings(meal.cart_entry_id, 1)}
                       >
-                        <Plus size={13} />
+                        <Plus size={15} />
                       </button>
                     </div>
                     {editableMenu && onEditMenu && (
@@ -164,7 +162,7 @@ export function CartTab({
                         data-edit-cart-meal-id={meal.menu_id}
                         onClick={() => onEditMenu(editableMenu)}
                       >
-                        <Pencil size={15} />
+                        <Pencil size={16} />
                       </button>
                     )}
                     <button
@@ -173,7 +171,7 @@ export function CartTab({
                       aria-label={`Remove ${meal.name}`}
                       onClick={() => onRemoveMeal(meal.cart_entry_id)}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
@@ -184,9 +182,7 @@ export function CartTab({
                   <span className="macro-p">P {perServingMacros.protein_g}g</span>
                   <span className="macro-c">C {perServingMacros.carbs_g}g</span>
                   <span className="macro-f">F {perServingMacros.fat_g}g</span>
-                  <span style={{ marginLeft: 'auto', color: 'var(--ink-muted)', fontSize: '0.72rem' }}>
-                    / serving
-                  </span>
+                  <span className="macro-unit">/ serving</span>
                 </div>
 
                 {/* Clean recipe quantities without the word "used" */}
@@ -212,7 +208,7 @@ export function CartTab({
               <div className="cart-meal-header">
                 <div>
                   <h2 className="meal-card-title">Added individually</h2>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                  <span className="meta-text">
                     {individualItems.length}{' '}
                     {individualItems.length === 1 ? 'ingredient' : 'ingredients'}
                   </span>
@@ -227,33 +223,30 @@ export function CartTab({
                       <span>{item.ingredient_name}</span>
                     </span>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div className="action-group">
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        style={{ width: 26, height: 26 }}
                         aria-label={`Decrease ${item.ingredient_name} by 50g`}
                         onClick={() => onUpdateIndividualQty(item.cart_entry_id, -50)}
                       >
-                        <Minus size={13} />
+                        <Minus size={15} />
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        style={{ width: 26, height: 26 }}
                         aria-label={`Increase ${item.ingredient_name} by 50g`}
                         onClick={() => onUpdateIndividualQty(item.cart_entry_id, 50)}
                       >
-                        <Plus size={13} />
+                        <Plus size={15} />
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-icon"
-                        style={{ width: 26, height: 26 }}
                         aria-label={`Remove ${item.ingredient_name}`}
                         onClick={() => onRemoveIndividualItem(item.cart_entry_id)}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   </li>
@@ -271,21 +264,21 @@ export function CartTab({
               aria-expanded={packExpanded}
               onClick={() => setPackExpanded((prev) => !prev)}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Package size={18} color="var(--brand-primary)" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Package size={20} color="var(--md-sys-color-primary)" />
                 <div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>
+                  <div className="pack-card-toggle-title">
                     Pack Breakdown ({packBreakdown.total_packs}{' '}
                     {packBreakdown.total_packs === 1 ? 'pack' : 'packs'})
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                  <div className="pack-card-toggle-sub">
                     Est. checkout{' '}
                     {formatSgdRange(packBreakdown.total_sgd_min, packBreakdown.total_sgd_max)} ·{' '}
                     {packBreakdown.items.length} deduplicated items
                   </div>
                 </div>
               </div>
-              {packExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              {packExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
             </button>
 
             {packExpanded && (
@@ -293,19 +286,10 @@ export function CartTab({
                 {packBreakdown.items.map((item) => (
                   <div key={item.canonical_ingredient_id} className="pack-row">
                     <div>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                      <div className="pack-row-title">
                         {item.ingredient_name}
                         {item.brand_label && (
-                          <span
-                            style={{
-                              fontWeight: 500,
-                              color: 'var(--ink-secondary)',
-                              fontSize: '0.78rem',
-                            }}
-                          >
-                            {' '}
-                            · {item.brand_label}
-                          </span>
+                          <span className="pack-row-brand"> · {item.brand_label}</span>
                         )}
                       </div>
                       <div className="pack-row-detail">
@@ -322,19 +306,9 @@ export function CartTab({
                   </div>
                 ))}
 
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingTop: 10,
-                    borderTop: '1px solid var(--border-strong)',
-                    fontWeight: 800,
-                    fontSize: '0.9rem',
-                  }}
-                >
+                <div className="pack-total-row">
                   <span>Est. Checkout Total</span>
-                  <span className="pack-price" style={{ fontSize: '0.92rem' }}>
+                  <span className="pack-price">
                     {formatSgdRange(packBreakdown.total_sgd_min, packBreakdown.total_sgd_max)}
                   </span>
                 </div>
@@ -361,7 +335,7 @@ export function CartTab({
               <div className="sticky-run-cta-title">Ready for your grocery run?</div>
             </div>
             <span className="sticky-run-cta-pill">
-              Let&apos;s do it! <ArrowRight size={15} />
+              Let&apos;s do it! <ArrowRight size={16} />
             </span>
           </button>
         </div>

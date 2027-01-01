@@ -150,13 +150,11 @@ export function IngredientsTab({
     <section aria-label="Ingredients catalog">
       <div className="section-toolbar">
         <h1 className="section-heading">Ingredients</h1>
-        <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-          {filtered.length} SG staples
-        </span>
+        <span className="section-meta">{filtered.length} SG staples</span>
       </div>
 
       <div className="search-box">
-        <Search size={17} className="search-box-icon" />
+        <Search size={18} className="search-box-icon" />
         <input
           id="ingredients-search-input"
           type="search"
@@ -190,255 +188,232 @@ export function IngredientsTab({
       </div>
 
       {resolveNote && (
-        <div className="alert alert-info" style={{ marginBottom: 12 }}>
+        <div className="alert alert-info" style={{ marginBottom: 16 }}>
           {resolveNote}
         </div>
       )}
 
       {search.trim().length >= 3 && filtered.length === 0 && (
-        <div className="card stack-sm" style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>
-            "{search.trim()}" isn't in your local catalog yet
+        <div className="card stack-sm" style={{ marginBottom: 16 }}>
+          <div className="meal-card-title">
+            &quot;{search.trim()}&quot; isn&apos;t in your local catalog yet
           </div>
-          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+          <p className="meal-card-desc" style={{ margin: 0 }}>
             Resolve macros, typical SG pack size, and store category via SQLite cache or local Ollama (`ornith:9b`).
           </p>
-          <button
-            id="resolve-ingredient-btn"
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={resolving}
-            onClick={handleLookupUncached}
-          >
-            <Sparkles size={14} /> {resolving ? 'Looking up...' : `Lookup "${search.trim()}"`}
-          </button>
+          <div>
+            <button
+              id="resolve-ingredient-btn"
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={resolving}
+              onClick={handleLookupUncached}
+            >
+              <Sparkles size={15} /> {resolving ? 'Looking up...' : `Lookup "${search.trim()}"`}
+            </button>
+          </div>
         </div>
       )}
 
       {loading ? (
         <div className="empty-state">
-          <p style={{ margin: 0 }}>Loading Singapore ingredients...</p>
+          <p>Loading Singapore ingredients...</p>
         </div>
       ) : (
         <div className="stack">
-          {visibleItems.map((ing) => {
-            const isExpanded = expandedId === ing.id;
-            const preferredProd = ing.preference?.preferred_product_id
-              ? ing.products.find((p) => p.id === ing.preference?.preferred_product_id) ?? null
-              : null;
-            const macros = getEffectiveMacrosPer100g(ing, preferredProd);
-            const packSize = preferredProd?.pack_size_g ?? ing.default_pack_size_g;
-            const priceMin =
-              ing.preference?.custom_price_sgd ??
-              preferredProd?.pack_price_sgd_min ??
-              ing.default_pack_price_sgd_min;
-            const priceMax =
-              ing.preference?.custom_price_sgd ??
-              preferredProd?.pack_price_sgd_max ??
-              ing.default_pack_price_sgd_max;
-            const defaultQty = ing.category === 'Pantry & Sauces' ? 30 : 150;
-            const draftQtyStr = qtyDrafts[ing.id] ?? String(defaultQty);
-            const parsedQty = Number.parseInt(draftQtyStr, 10);
-            const effectiveQty =
-              Number.isFinite(parsedQty) && parsedQty >= 1
-                ? Math.min(3000, parsedQty)
-                : defaultQty;
+          <div className="card-grid">
+            {visibleItems.map((ing) => {
+              const isExpanded = expandedId === ing.id;
+              const preferredProd = ing.preference?.preferred_product_id
+                ? ing.products.find((p) => p.id === ing.preference?.preferred_product_id) ?? null
+                : null;
+              const macros = getEffectiveMacrosPer100g(ing, preferredProd);
+              const packSize = preferredProd?.pack_size_g ?? ing.default_pack_size_g;
+              const priceMin =
+                ing.preference?.custom_price_sgd ??
+                preferredProd?.pack_price_sgd_min ??
+                ing.default_pack_price_sgd_min;
+              const priceMax =
+                ing.preference?.custom_price_sgd ??
+                preferredProd?.pack_price_sgd_max ??
+                ing.default_pack_price_sgd_max;
+              const defaultQty = ing.category === 'Pantry & Sauces' ? 30 : 150;
+              const draftQtyStr = qtyDrafts[ing.id] ?? String(defaultQty);
+              const parsedQty = Number.parseInt(draftQtyStr, 10);
+              const effectiveQty =
+                Number.isFinite(parsedQty) && parsedQty >= 1
+                  ? Math.min(3000, parsedQty)
+                  : defaultQty;
 
-            return (
-              <article key={ing.id} className="card">
-                <div className="meal-card-top">
-                  <div style={{ flex: 1 }}>
-                    <h2 className="meal-card-title">{ing.name}</h2>
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        gap: 6,
-                        marginTop: 5,
-                      }}
-                    >
-                      <span className={`badge badge-store-${ing.default_store_tag}`}>
-                        {STORE_LABELS[ing.default_store_tag]}
-                      </span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-                        Pack: {formatGrams(packSize)} · {formatSgdRange(priceMin, priceMax)}
-                      </span>
-                    </div>
-                    {preferredProd && (
-                      <div
-                        style={{
-                          marginTop: 5,
-                          fontSize: '0.76rem',
-                          color: 'var(--brand-primary-ink)',
-                          fontWeight: 600,
-                        }}
-                      >
-                        Preferred SKU: {preferredProd.brand} {preferredProd.name}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="macro-strip" style={{ marginTop: 9 }}>
-                  <span className="macro-kcal">{macros.kcal} kcal</span>
-                  <span className="macro-p">P {macros.protein_g}g</span>
-                  <span className="macro-c">C {macros.carbs_g}g</span>
-                  <span className="macro-f">F {macros.fat_g}g</span>
-                  <span style={{ marginLeft: 'auto', color: 'var(--ink-muted)', fontSize: '0.72rem' }}>
-                    / 100g
-                  </span>
-                </div>
-
-                <div className="meal-card-footer">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
-                      type="number"
-                      min={1}
-                      max={3000}
-                      step={1}
-                      aria-label={`Quantity in grams for ${ing.name}`}
-                      value={draftQtyStr}
-                      onChange={(e) =>
-                        setQtyDrafts((prev) => ({
-                          ...prev,
-                          [ing.id]: e.target.value,
-                        }))
-                      }
-                      onBlur={() =>
-                        setQtyDrafts((prev) => ({
-                          ...prev,
-                          [ing.id]: String(effectiveQty),
-                        }))
-                      }
-                      className="text-input"
-                      style={{ width: 72, height: 32, padding: '0 8px', textAlign: 'right' }}
-                    />
-                    <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>g</span>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      data-add-ingredient-id={ing.id}
-                      onClick={() => onAddIngredient(ing, effectiveQty, null)}
-                    >
-                      <Plus size={14} /> Add
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => {
-                      setExpandedId(isExpanded ? null : ing.id);
-                      if (!isExpanded && customPriceDrafts[ing.id] === undefined) {
-                        setCustomPriceDrafts((prev) => ({
-                          ...prev,
-                          [ing.id]: ing.preference?.custom_price_sgd
-                            ? String(ing.preference.custom_price_sgd)
-                            : '',
-                        }));
-                      }
-                    }}
-                  >
-                    <Tag size={13} />
-                    {ing.products.length > 0 ? `${ing.products.length} brands` : 'Price'}
-                    {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  </button>
-                </div>
-
-                {isExpanded && (
-                  <div className="meal-ingredients-preview stack-sm">
-                    {ing.products.length > 0 && (
-                      <div className="stack-sm">
-                        <span className="field-label" style={{ marginBottom: 0 }}>
-                          Branded Singapore SKUs (optional preference)
+              return (
+                <article key={ing.id} className="card">
+                  <div className="meal-card-top">
+                    <div style={{ flex: 1 }}>
+                      <h2 className="meal-card-title">{ing.name}</h2>
+                      <div className="meal-card-meta-row">
+                        <span className={`badge badge-store-${ing.default_store_tag}`}>
+                          {STORE_LABELS[ing.default_store_tag]}
                         </span>
-                        <button
-                          type="button"
-                          className={`check-item ${!preferredProd ? 'selected' : ''}`}
-                          style={{
-                            justifyContent: 'space-between',
-                            borderColor: !preferredProd ? 'var(--brand-primary)' : undefined,
-                          }}
-                          onClick={() => handleSelectPreferredBrand(ing, null)}
-                        >
-                          <div>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                              Generic {ing.name} ({formatGrams(ing.default_pack_size_g)})
-                            </div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-                              {formatSgdRange(
-                                ing.default_pack_price_sgd_min,
-                                ing.default_pack_price_sgd_max
-                              )}
-                            </div>
-                          </div>
-                          {!preferredProd && <Check size={16} color="var(--brand-primary)" />}
-                        </button>
-
-                        {ing.products.map((prod) => {
-                          const active = preferredProd?.id === prod.id;
-                          return (
-                            <button
-                              key={prod.id}
-                              type="button"
-                              className="check-item"
-                              style={{
-                                justifyContent: 'space-between',
-                                textAlign: 'left',
-                                borderColor: active ? 'var(--brand-primary)' : undefined,
-                              }}
-                              onClick={() => handleSelectPreferredBrand(ing, prod.id)}
-                            >
-                              <div>
-                                <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                                  {prod.brand} — {prod.name}
-                                </div>
-                                <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-                                  {formatGrams(prod.pack_size_g)} pack ·{' '}
-                                  {formatSgdRange(prod.pack_price_sgd_min, prod.pack_price_sgd_max)}
-                                  {prod.macros_per_100g_override ? ' · Brand macros' : ''}
-                                </div>
-                              </div>
-                              {active && <Check size={16} color="var(--brand-primary)" />}
-                            </button>
-                          );
-                        })}
+                        <span className="meta-text">
+                          Pack: {formatGrams(packSize)} · {formatSgdRange(priceMin, priceMax)}
+                        </span>
                       </div>
-                    )}
+                      {preferredProd && (
+                        <div className="preferred-sku-note">
+                          Preferred SKU: {preferredProd.brand} {preferredProd.name}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                      <span style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
-                        Custom pack price (S$):
-                      </span>
+                  <div className="macro-strip" style={{ marginTop: 12 }}>
+                    <span className="macro-kcal">{macros.kcal} kcal</span>
+                    <span className="macro-p">P {macros.protein_g}g</span>
+                    <span className="macro-c">C {macros.carbs_g}g</span>
+                    <span className="macro-f">F {macros.fat_g}g</span>
+                    <span className="macro-unit">/ 100g</span>
+                  </div>
+
+                  <div className="meal-card-footer">
+                    <div className="qty-add-group">
                       <input
                         type="number"
-                        step="0.10"
-                        min="0"
-                        placeholder="e.g. 5.40"
-                        value={customPriceDrafts[ing.id] ?? ''}
+                        min={1}
+                        max={3000}
+                        step={1}
+                        aria-label={`Quantity in grams for ${ing.name}`}
+                        value={draftQtyStr}
                         onChange={(e) =>
-                          setCustomPriceDrafts((prev) => ({
+                          setQtyDrafts((prev) => ({
                             ...prev,
                             [ing.id]: e.target.value,
                           }))
                         }
-                        className="text-input"
-                        style={{ width: 92, height: 32, padding: '0 8px' }}
+                        onBlur={() =>
+                          setQtyDrafts((prev) => ({
+                            ...prev,
+                            [ing.id]: String(effectiveQty),
+                          }))
+                        }
+                        className="text-input text-input-compact"
                       />
+                      <span className="meta-text">g</span>
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleSaveCustomPrice(ing)}
+                        className="btn btn-primary btn-sm"
+                        data-add-ingredient-id={ing.id}
+                        onClick={() => onAddIngredient(ing, effectiveQty, null)}
                       >
-                        Save
+                        <Plus size={15} /> Add
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setExpandedId(isExpanded ? null : ing.id);
+                        if (!isExpanded && customPriceDrafts[ing.id] === undefined) {
+                          setCustomPriceDrafts((prev) => ({
+                            ...prev,
+                            [ing.id]: ing.preference?.custom_price_sgd
+                              ? String(ing.preference.custom_price_sgd)
+                              : '',
+                          }));
+                        }
+                      }}
+                    >
+                      <Tag size={14} />
+                      {ing.products.length > 0 ? `${ing.products.length} brands` : 'Price'}
+                      {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </button>
                   </div>
-                )}
-              </article>
-            );
-          })}
+
+                  {isExpanded && (
+                    <div className="meal-ingredients-preview stack-sm">
+                      {ing.products.length > 0 && (
+                        <div className="stack-sm">
+                          <span className="field-label" style={{ marginBottom: 0 }}>
+                            Branded Singapore SKUs (optional preference)
+                          </span>
+                          <button
+                            type="button"
+                            className={`check-item ${!preferredProd ? 'selected-sku' : ''}`}
+                            onClick={() => handleSelectPreferredBrand(ing, null)}
+                          >
+                            <div style={{ flex: 1 }}>
+                              <div className="pack-row-title">
+                                Generic {ing.name} ({formatGrams(ing.default_pack_size_g)})
+                              </div>
+                              <div className="meta-text">
+                                {formatSgdRange(
+                                  ing.default_pack_price_sgd_min,
+                                  ing.default_pack_price_sgd_max
+                                )}
+                              </div>
+                            </div>
+                            {!preferredProd && <Check size={18} />}
+                          </button>
+
+                          {ing.products.map((prod) => {
+                            const active = preferredProd?.id === prod.id;
+                            return (
+                              <button
+                                key={prod.id}
+                                type="button"
+                                className={`check-item ${active ? 'selected-sku' : ''}`}
+                                onClick={() => handleSelectPreferredBrand(ing, prod.id)}
+                              >
+                                <div style={{ flex: 1 }}>
+                                  <div className="pack-row-title">
+                                    {prod.brand} — {prod.name}
+                                  </div>
+                                  <div className="meta-text">
+                                    {formatGrams(prod.pack_size_g)} pack ·{' '}
+                                    {formatSgdRange(
+                                      prod.pack_price_sgd_min,
+                                      prod.pack_price_sgd_max
+                                    )}
+                                    {prod.macros_per_100g_override ? ' · Brand macros' : ''}
+                                  </div>
+                                </div>
+                                {active && <Check size={18} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="custom-price-row">
+                        <span className="meta-text">Custom pack price (S$):</span>
+                        <input
+                          type="number"
+                          step="0.10"
+                          min="0"
+                          placeholder="e.g. 5.40"
+                          value={customPriceDrafts[ing.id] ?? ''}
+                          onChange={(e) =>
+                            setCustomPriceDrafts((prev) => ({
+                              ...prev,
+                              [ing.id]: e.target.value,
+                            }))
+                          }
+                          className="text-input text-input-price"
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleSaveCustomPrice(ing)}
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
 
           {remainingCount > 0 && (
             <button

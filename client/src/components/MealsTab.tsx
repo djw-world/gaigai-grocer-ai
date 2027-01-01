@@ -86,12 +86,12 @@ export function MealsTab({
           className="btn btn-primary btn-sm"
           onClick={() => setShowNewModal(true)}
         >
-          <Plus size={15} /> New Menu
+          <Plus size={16} /> New Menu
         </button>
       </div>
 
       <div className="search-box">
-        <Search size={17} className="search-box-icon" />
+        <Search size={18} className="search-box-icon" />
         <input
           id="meals-search-input"
           type="search"
@@ -119,7 +119,7 @@ export function MealsTab({
 
       {loading ? (
         <div className="empty-state">
-          <p style={{ margin: 0 }}>Loading Singapore starter meals...</p>
+          <p>Loading Singapore starter meals...</p>
         </div>
       ) : visibleMeals.length === 0 ? (
         <div className="empty-state">
@@ -130,11 +130,11 @@ export function MealsTab({
             className="btn btn-primary btn-sm"
             onClick={() => setShowNewModal(true)}
           >
-            <Plus size={15} /> Create Custom Menu
+            <Plus size={16} /> Create Custom Menu
           </button>
         </div>
       ) : (
-        <div className="stack">
+        <div className="card-grid">
           {visibleMeals.map((meal) => {
             const isExpanded = expandedId === meal.id;
             const hasSpecialty = meal.items.some(
@@ -156,7 +156,7 @@ export function MealsTab({
                         meal.visibility === 'public' ? 'badge-public' : 'badge-private'
                       }`}
                     >
-                      {meal.visibility === 'public' ? <Globe size={11} /> : <Lock size={11} />}
+                      {meal.visibility === 'public' ? <Globe size={12} /> : <Lock size={12} />}
                       {meal.visibility === 'public' ? 'Public' : 'Private'}
                     </span>
                   )}
@@ -180,9 +180,7 @@ export function MealsTab({
                   <span className="macro-p">P {meal.macros_per_serving.protein_g}g</span>
                   <span className="macro-c">C {meal.macros_per_serving.carbs_g}g</span>
                   <span className="macro-f">F {meal.macros_per_serving.fat_g}g</span>
-                  <span style={{ marginLeft: 'auto', color: 'var(--ink-muted)', fontSize: '0.72rem' }}>
-                    / serving
-                  </span>
+                  <span className="macro-unit">/ serving</span>
                 </div>
 
                 {isExpanded && (
@@ -197,14 +195,14 @@ export function MealsTab({
                 )}
 
                 <div className="meal-card-footer">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="action-group">
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => setExpandedId(isExpanded ? null : meal.id)}
                     >
                       {meal.items.length} ingredients
-                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </button>
                     {!meal.is_seeded && (
                       <>
@@ -216,7 +214,7 @@ export function MealsTab({
                           data-edit-meal-id={meal.id}
                           onClick={() => onEditMenu(meal)}
                         >
-                          <Pencil size={15} />
+                          <Pencil size={16} />
                         </button>
                         <button
                           type="button"
@@ -225,7 +223,7 @@ export function MealsTab({
                           title="Delete menu"
                           onClick={() => handleDelete(meal)}
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={16} />
                         </button>
                       </>
                     )}
@@ -237,7 +235,7 @@ export function MealsTab({
                     data-add-meal-id={meal.id}
                     onClick={() => onAddMeal(meal)}
                   >
-                    <Plus size={15} /> Add to Cart
+                    <Plus size={16} /> Add to Cart
                   </button>
                 </div>
               </article>

@@ -204,10 +204,10 @@ export function RunPlanOverlay({
     >
       <header className="overlay-header">
         <div>
-          <h2 id="run-plan-title" style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+          <h2 id="run-plan-title" className="overlay-title">
             Grocery Run Plan
           </h2>
-          <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+          <p className="overlay-subtitle">
             Singapore 6-digit postal route · Deduplicated packs
           </p>
         </div>
@@ -230,7 +230,7 @@ export function RunPlanOverlay({
             void runLookup(postalCode, mode, plan?.origin.postal_code !== postalCode.trim());
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div className="postal-header-row">
             <label htmlFor="sg-postal-input" className="field-label" style={{ marginBottom: 0 }}>
               Singapore Postal Code (6 digits)
             </label>
@@ -241,10 +241,9 @@ export function RunPlanOverlay({
                 className="btn btn-ghost btn-sm"
                 disabled={syncingStores}
                 onClick={handleRefreshStores}
-                style={{ fontSize: '0.74rem', padding: '4px 8px' }}
                 title="Refresh islandwide Singapore supermarkets & NEA markets from OpenStreetMap"
               >
-                <RefreshCw size={13} />
+                <RefreshCw size={14} />
                 {syncingStores ? 'Syncing...' : 'Sync SG Stores'}
               </button>
             )}
@@ -296,28 +295,28 @@ export function RunPlanOverlay({
                 className={`segmented-btn ${mode === 'walk' ? 'active' : ''}`}
                 onClick={() => handleModeChange('walk')}
               >
-                <Footprints size={14} /> Walk
+                <Footprints size={15} /> Walk
               </button>
               <button
                 type="button"
                 className={`segmented-btn ${mode === 'drive' ? 'active' : ''}`}
                 onClick={() => handleModeChange('drive')}
               >
-                <Car size={14} /> Drive
+                <Car size={15} /> Drive
               </button>
               <button
                 type="button"
                 className={`segmented-btn ${mode === 'cycle' ? 'active' : ''}`}
                 onClick={() => handleModeChange('cycle')}
               >
-                <Bike size={14} /> Cycle
+                <Bike size={15} /> Cycle
               </button>
               <button
                 type="button"
                 className={`segmented-btn ${mode === 'pt' ? 'active' : ''}`}
                 onClick={() => handleModeChange('pt')}
               >
-                <TrainFront size={14} /> Transit
+                <TrainFront size={15} /> Transit
               </button>
             </div>
           </div>
@@ -368,7 +367,7 @@ export function RunPlanOverlay({
             <div className="run-start-meta">
               <span className="run-start-address">Start: {plan.origin.address}</span>
               <span className="run-picked-pill">
-                <CheckCircle2 size={14} color="var(--brand-primary)" /> {totalChecked}/
+                <CheckCircle2 size={14} color="var(--md-sys-color-primary)" /> {totalChecked}/
                 {totalPackRows} picked
               </span>
             </div>
@@ -377,6 +376,7 @@ export function RunPlanOverlay({
             <div className="stack">
               {plan.stops.map((stop) => {
                 const isSelected = selectedStop === stop.stop_number;
+                const isSpecialty = stop.store.store_tag !== 'general_supermarket';
                 return (
                   <article
                     key={stop.store.id}
@@ -387,50 +387,24 @@ export function RunPlanOverlay({
                     <div className="stop-card-header">
                       <div className="stop-card-title-group">
                         <span
-                          className="stop-number-dot"
-                          style={{
-                            marginTop: 1,
-                            background:
-                              stop.store.store_tag === 'general_supermarket'
-                                ? 'var(--brand-primary)'
-                                : 'var(--accent-warm)',
-                          }}
+                          className={`stop-number-dot ${isSpecialty ? 'specialty' : ''}`}
+                          style={{ marginTop: 1 }}
                         >
                           {stop.stop_number}
                         </span>
                         <div style={{ minWidth: 0 }}>
-                          <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.3 }}>
-                            {stop.store.branch_name}
-                          </h3>
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexWrap: 'wrap',
-                              gap: 6,
-                              alignItems: 'center',
-                              marginTop: 5,
-                            }}
-                          >
+                          <h3 className="meal-card-title">{stop.store.branch_name}</h3>
+                          <div className="meal-card-meta-row">
                             <span className={`badge badge-store-${stop.store.store_tag}`}>
                               {STORE_TAG_LABELS[stop.store.store_tag]}
                             </span>
-                            <span style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                            <span className="meta-text">
                               {formatDistance(stop.leg_from_previous.distance_m)} ·{' '}
                               {formatDuration(stop.leg_from_previous.duration_s)}
                             </span>
                           </div>
-                          <div
-                            style={{
-                              fontSize: '0.74rem',
-                              color: 'var(--ink-muted)',
-                              marginTop: 4,
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              gap: 4,
-                              lineHeight: 1.35,
-                            }}
-                          >
-                            <MapPin size={12} style={{ marginTop: 2, flexShrink: 0 }} />
+                          <div className="stop-card-address">
+                            <MapPin size={13} style={{ marginTop: 2, flexShrink: 0 }} />
                             <span>{stop.store.address}</span>
                           </div>
                         </div>
@@ -440,9 +414,7 @@ export function RunPlanOverlay({
                         <div className="pack-price">
                           {formatSgdRange(stop.subtotal_sgd_min, stop.subtotal_sgd_max)}
                         </div>
-                        <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
-                          stop subtotal
-                        </div>
+                        <div className="meta-text">stop subtotal</div>
                       </div>
                     </div>
 
@@ -468,14 +440,11 @@ export function RunPlanOverlay({
                               }
                             />
                             <div style={{ flex: 1 }}>
-                              <div
-                                className="check-item-name"
-                                style={{ fontSize: '0.86rem', fontWeight: 700 }}
-                              >
+                              <div className="check-item-name pack-row-title">
                                 {item.packs_to_buy} × {formatGrams(item.pack_size_g)}{' '}
                                 {item.ingredient_name}
                               </div>
-                              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                              <div className="meta-text">
                                 {item.brand_label ? `${item.brand_label} · ` : ''}
                                 Needed {formatGrams(item.total_needed_g)}
                                 {item.leftover_g > 0
@@ -491,16 +460,15 @@ export function RunPlanOverlay({
                       })}
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 2 }}>
+                    <div className="stop-card-footer">
                       <a
                         href={stop.google_maps_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="btn btn-secondary btn-sm"
-                        style={{ textDecoration: 'none' }}
+                        className="btn btn-secondary btn-sm btn-link"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        Open in Google Maps <ExternalLink size={13} />
+                        Open in Google Maps <ExternalLink size={14} />
                       </a>
                     </div>
                   </article>

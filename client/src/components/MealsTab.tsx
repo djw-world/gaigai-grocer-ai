@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Globe,
   Lock,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -18,6 +19,7 @@ interface MealsTabProps {
   loading: boolean;
   onAddMeal: (meal: Menu) => void;
   onMenuCreated: (menu: Menu) => void;
+  onEditMenu: (menu: Menu) => void;
   onMenuDeleted: (menuId: string) => void;
 }
 
@@ -37,6 +39,7 @@ export function MealsTab({
   loading,
   onAddMeal,
   onMenuCreated,
+  onEditMenu,
   onMenuDeleted,
 }: MealsTabProps) {
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
@@ -204,14 +207,27 @@ export function MealsTab({
                       {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                     </button>
                     {!meal.is_seeded && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon"
-                        aria-label={`Delete ${meal.name}`}
-                        onClick={() => handleDelete(meal)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          aria-label={`Edit ${meal.name}`}
+                          title="Edit menu"
+                          data-edit-meal-id={meal.id}
+                          onClick={() => onEditMenu(meal)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-icon"
+                          aria-label={`Delete ${meal.name}`}
+                          title="Delete menu"
+                          onClick={() => handleDelete(meal)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </>
                     )}
                   </div>
 

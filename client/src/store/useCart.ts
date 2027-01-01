@@ -88,6 +88,30 @@ export function useCart() {
     }));
   }, []);
 
+  const syncMenuInCart = useCallback((menu: Menu) => {
+    setCart((prev) => {
+      const hasMatch = prev.meals.some((m) => m.menu_id === menu.id);
+      if (!hasMatch) return prev;
+      return {
+        ...prev,
+        meals: prev.meals.map((m) =>
+          m.menu_id !== menu.id
+            ? m
+            : {
+                ...m,
+                name: menu.name,
+                items: menu.items.map((item) => ({
+                  canonical_ingredient_id: item.canonical_ingredient_id,
+                  ingredient_name: item.ingredient_name ?? item.canonical_ingredient_id,
+                  serving_qty_g: item.serving_qty_g,
+                  preferred_product_id: null,
+                })),
+              }
+        ),
+      };
+    });
+  }, []);
+
   const addIndividualIngredient = useCallback(
     (
       ingredient: IngredientWithProducts,
@@ -161,6 +185,7 @@ export function useCart() {
     addMealToCart,
     updateMealServings,
     removeMeal,
+    syncMenuInCart,
     addIndividualIngredient,
     updateIndividualQty,
     removeIndividualItem,

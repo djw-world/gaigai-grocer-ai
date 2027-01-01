@@ -114,6 +114,93 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     expect(bobNames).not.toContain('My Secret Bulk Chicken Rice');
   });
 
+  it('supports editing a custom menu to swap ingredients, update grams, and recalculate macros', async () => {
+    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+
+    const created = await request(ctx.app)
+      .post('/api/meals')
+      .send({
+        name: 'Weekday Chicken Rice',
+        description: 'Added jasmine rice by mistake',
+        tags: ['High-Protein'],
+        servings: 1,
+        visibility: 'private',
+        author_id: 'local-user',
+        items: [
+          { canonical_ingredient_id: 'ing_chicken_breast', serving_qty_g: 200 },
+          { canonical_ingredient_id: 'ing_jasmine_rice', serving_qty_g: 100 },
+        ],
+      })
+      .expect(201);
+
+    const menuId = created.body.meal.id as string;
+    const originalFat = created.body.meal.macros_per_serving.fat_g as number;
+
+    // Swap Jasmine Rice -> Brown Rice and adjust name/description/visibility/tags
+    const patched = await request(ctx.app)
+      .patch(`/api/meals/${menuId}`)
+      .send({
+        name: 'Weekday Chicken Brown Rice',
+        description: 'Fixed to brown rice',
+        tags: ['High-Protein', 'Asian'],
+        visibility: 'public',
+        items: [
+          { canonical_ingredient_id: 'ing_chicken_breast', serving_qty_g: 200 },
+          { canonical_ingredient_id: 'ing_brown_rice', serving_qty_g: 120 },
+        ],
+      })
+      .expect(200);
+
+    expect(patched.body.meal.name).toBe('Weekday Chicken Brown Rice');
+    expect(patched.body.meal.description).toBe('Fixed to brown rice');
+    expect(patched.body.meal.visibility).toBe('public');
+    expect(patched.body.meal.tags).toEqual(['High-Protein', 'Asian']);
+    expect(patched.body.meal.items).toHaveLength(2);
+    expect(patched.body.meal.items[1].canonical_ingredient_id).toBe('ing_brown_rice');
+    expect(patched.body.meal.items[1].serving_qty_g).toBe(120);
+    expect(patched.body.meal.macros_per_serving.fat_g).toBeGreaterThan(originalFat);
+
+    // Confirm changes persisted in SQLite via GET /api/meals
+    const listed = await request(ctx.app).get('/api/meals?user_id=local-user').expect(200);
+    const saved = listed.body.meals.find((m: { id: string }) => m.id === menuId);
+    expect(saved).toBeDefined();
+    expect(saved.items.map((i: { canonical_ingredient_id: string }) => i.canonical_ingredient_id)).toEqual([
+      'ing_chicken_breast',
+      'ing_brown_rice',
+    ]);
+
+    // Reject empty items array and unknown ingredient ID without corrupting existing items
+    await request(ctx.app)
+      .patch(`/api/meals/${menuId}`)
+      .send({ items: [] })
+      .expect(400);
+
+    await request(ctx.app)
+      .patch(`/api/meals/${menuId}`)
+      .send({
+        items: [{ canonical_ingredient_id: 'ing_does_not_exist', serving_qty_g: 100 }],
+      })
+      .expect(400);
+
+    const afterInvalid = await request(ctx.app).get('/api/meals?user_id=local-user').expect(200);
+    const intact = afterInvalid.body.meals.find((m: { id: string }) => m.id === menuId);
+    expect(intact.items).toHaveLength(2);
+    expect(intact.items[1].canonical_ingredient_id).toBe('ing_brown_rice');
+
+    // Reject modifying seeded starter menus with HTTP 403 and unknown menu IDs with HTTP 404
+    const seeded = afterInvalid.body.meals.find((m: { is_seeded: boolean }) => m.is_seeded);
+    expect(seeded).toBeDefined();
+    await request(ctx.app)
+      .patch(`/api/meals/${seeded.id}`)
+      .send({ name: 'Hacked Seeded Meal' })
+      .expect(403);
+
+    await request(ctx.app)
+      .patch('/api/meals/menu_nonexistent')
+      .send({ name: 'Missing Meal' })
+      .expect(404);
+  });
+
   it('keeps standard staples in 1 supermarket stop and splits oat flour to a secondary specialty store', async () => {
     ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
 

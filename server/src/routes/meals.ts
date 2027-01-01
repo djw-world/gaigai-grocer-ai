@@ -11,6 +11,14 @@ import {
 } from '@sg-grocer/shared';
 import { loadCatalogFromDb } from '../services/runPlanner.js';
 
+const menuItemInputSchema = z.object({
+  canonical_ingredient_id: z.string().min(1),
+  preferred_product_id: z.string().nullable().optional(),
+  serving_qty_g: z.number().positive().max(5000),
+  display_unit: z.string().max(40).nullable().optional(),
+  notes: z.string().max(120).nullable().optional(),
+});
+
 const createMenuSchema = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(400).optional().default(''),
@@ -19,15 +27,7 @@ const createMenuSchema = z.object({
   visibility: z.enum(['private', 'public']).default('private'),
   author_id: z.string().trim().min(1).max(80).optional().default('local-user'),
   items: z
-    .array(
-      z.object({
-        canonical_ingredient_id: z.string().min(1),
-        preferred_product_id: z.string().nullable().optional(),
-        serving_qty_g: z.number().positive().max(5000),
-        display_unit: z.string().max(40).nullable().optional(),
-        notes: z.string().max(120).nullable().optional(),
-      })
-    )
+    .array(menuItemInputSchema)
     .min(1, 'Please add at least one ingredient to your menu.'),
 });
 
@@ -35,7 +35,12 @@ const updateMenuSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(400).optional(),
   tags: z.array(z.string().trim().min(1).max(30)).max(6).optional(),
+  servings: z.number().int().min(1).max(20).optional(),
   visibility: z.enum(['private', 'public']).optional(),
+  items: z
+    .array(menuItemInputSchema)
+    .min(1, 'Please add at least one ingredient to your menu.')
+    .optional(),
 });
 
 interface MenuRow {
@@ -273,23 +278,71 @@ export function createMealsRouter(db: Database.Database): Router {
       return;
     }
 
+    const input = parsed.data;
+    if (input.items) {
+      const checkIng = db.prepare<string, { id: string }>(
+        `SELECT id FROM ingredients WHERE id = ?`
+      );
+      for (const item of input.items) {
+        if (!checkIng.get(item.canonical_ingredient_id)) {
+          res.status(400).json({
+            error: `Unknown ingredient ID: ${item.canonical_ingredient_id}`,
+          });
+          return;
+        }
+      }
+    }
+
     const now = new Date().toISOString();
-    db.prepare(`
-      UPDATE menus SET
-        name = COALESCE(@name, name),
-        description = COALESCE(@description, description),
-        tags = COALESCE(@tags, tags),
-        visibility = COALESCE(@visibility, visibility),
-        updated_at = @updated_at
-      WHERE id = @id
-    `).run({
-      id: existing.id,
-      name: parsed.data.name ?? null,
-      description: parsed.data.description ?? null,
-      tags: parsed.data.tags ? JSON.stringify(parsed.data.tags) : null,
-      visibility: parsed.data.visibility ?? null,
-      updated_at: now,
+    const tx = db.transaction(() => {
+      db.prepare(`
+        UPDATE menus SET
+          name = COALESCE(@name, name),
+          description = COALESCE(@description, description),
+          tags = COALESCE(@tags, tags),
+          servings = COALESCE(@servings, servings),
+          visibility = COALESCE(@visibility, visibility),
+          updated_at = @updated_at
+        WHERE id = @id
+      `).run({
+        id: existing.id,
+        name: input.name ?? null,
+        description: input.description ?? null,
+        tags: input.tags ? JSON.stringify(input.tags) : null,
+        servings: input.servings ?? null,
+        visibility: input.visibility ?? null,
+        updated_at: now,
+      });
+
+      if (input.items) {
+        db.prepare(`DELETE FROM menu_items WHERE menu_id = ?`).run(existing.id);
+
+        const insertItem = db.prepare(`
+          INSERT INTO menu_items (
+            id, menu_id, canonical_ingredient_id, preferred_product_id,
+            serving_qty_g, display_unit, notes, sort_order
+          ) VALUES (
+            @id, @menu_id, @canonical_ingredient_id, @preferred_product_id,
+            @serving_qty_g, @display_unit, @notes, @sort_order
+          )
+        `);
+
+        input.items.forEach((item, idx) => {
+          insertItem.run({
+            id: `${existing.id}_item_${idx + 1}`,
+            menu_id: existing.id,
+            canonical_ingredient_id: item.canonical_ingredient_id,
+            preferred_product_id: item.preferred_product_id ?? null,
+            serving_qty_g: item.serving_qty_g,
+            display_unit: item.display_unit ?? null,
+            notes: item.notes ?? null,
+            sort_order: idx,
+          });
+        });
+      }
     });
+
+    tx();
 
     const updated = db.prepare<string, MenuRow>(`SELECT * FROM menus WHERE id = ?`).get(existing.id)!;
     const [hydrated] = hydrateMenus(db, [updated], updated.author_id);

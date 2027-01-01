@@ -57,7 +57,7 @@ export async function fetchMeals(params?: {
   return data.meals;
 }
 
-export async function createCustomMenu(payload: {
+export interface CustomMenuInput {
   name: string;
   description: string;
   tags: string[];
@@ -68,7 +68,9 @@ export async function createCustomMenu(payload: {
     preferred_product_id?: string | null;
     serving_qty_g: number;
   }>;
-}): Promise<Menu> {
+}
+
+export async function createCustomMenu(payload: CustomMenuInput): Promise<Menu> {
   if (IS_STATIC_PREVIEW) {
     const adapter = await import('./staticAdapter');
     return adapter.createCustomMenuStatic(payload);
@@ -78,6 +80,25 @@ export async function createCustomMenu(payload: {
     method: 'POST',
     body: JSON.stringify({ ...payload, author_id: USER_ID }),
   });
+  return data.meal;
+}
+
+export async function updateCustomMenu(
+  menuId: string,
+  payload: Partial<CustomMenuInput>
+): Promise<Menu> {
+  if (IS_STATIC_PREVIEW) {
+    const adapter = await import('./staticAdapter');
+    return adapter.updateCustomMenuStatic(menuId, payload);
+  }
+
+  const data = await requestJson<{ meal: Menu }>(
+    `/api/meals/${encodeURIComponent(menuId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
   return data.meal;
 }
 

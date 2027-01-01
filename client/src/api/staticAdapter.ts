@@ -266,6 +266,57 @@ export async function createCustomMenuStatic(payload: {
   return hydrateMenu({ ...stored, author_id: USER_ID, is_seeded: false }, catalog);
 }
 
+export async function updateCustomMenuStatic(
+  menuId: string,
+  payload: Partial<{
+    name: string;
+    description: string;
+    tags: string[];
+    servings: number;
+    visibility: MenuVisibility;
+    items: Array<{
+      canonical_ingredient_id: string;
+      preferred_product_id?: string | null;
+      serving_qty_g: number;
+    }>;
+  }>
+): Promise<Menu> {
+  if (PREVIEW_MEALS.some((m) => m.id === menuId)) {
+    throw new Error('Seeded starter menus cannot be modified');
+  }
+
+  const existing = readJsonStorage<StoredMenu[]>(STORAGE_CUSTOM_MENUS, []);
+  const idx = existing.findIndex((m) => m.id === menuId);
+  if (idx === -1) {
+    throw new Error('Menu not found');
+  }
+
+  if (payload.items !== undefined && payload.items.length === 0) {
+    throw new Error('Please add at least one ingredient to your menu.');
+  }
+
+  const current = existing[idx]!;
+  const updated: StoredMenu = {
+    ...current,
+    name: payload.name !== undefined ? payload.name.trim() : current.name,
+    description:
+      payload.description !== undefined ? payload.description.trim() : current.description,
+    tags: payload.tags !== undefined ? payload.tags : current.tags,
+    servings:
+      payload.servings !== undefined ? Math.max(1, payload.servings) : current.servings,
+    visibility: payload.visibility !== undefined ? payload.visibility : current.visibility,
+    items: payload.items !== undefined ? payload.items : current.items,
+    updated_at: new Date().toISOString(),
+  };
+
+  const next = [...existing];
+  next[idx] = updated;
+  writeJsonStorage(STORAGE_CUSTOM_MENUS, next);
+
+  const catalog = buildCatalog();
+  return hydrateMenu({ ...updated, author_id: USER_ID, is_seeded: false }, catalog);
+}
+
 export async function deleteCustomMenuStatic(menuId: string): Promise<void> {
   const existing = readJsonStorage<StoredMenu[]>(STORAGE_CUSTOM_MENUS, []);
   writeJsonStorage(

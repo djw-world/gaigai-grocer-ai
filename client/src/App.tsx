@@ -7,6 +7,7 @@ import { BottomNav, type ActiveTab } from './components/BottomNav';
 import { MealsTab } from './components/MealsTab';
 import { IngredientsTab } from './components/IngredientsTab';
 import { CartTab } from './components/CartTab';
+import { NewMenuModal } from './components/NewMenuModal';
 import { RunPlanOverlay } from './components/RunPlanOverlay';
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runPlanOpen, setRunPlanOpen] = useState(false);
+  const [editingMenu, setEditingMenu] = useState<Menu | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const cart = useCart();
@@ -63,6 +65,31 @@ export function App() {
     }
     return { ingredientsById: ingMap, productsById: prodMap };
   }, [ingredients]);
+
+  const editableMenusById = useMemo(() => {
+    const map = new Map<string, Menu>();
+    for (const meal of meals) {
+      if (!meal.is_seeded) {
+        map.set(meal.id, meal);
+      }
+    }
+    return map;
+  }, [meals]);
+
+  const handleMenuUpdated = useCallback(
+    (updated: Menu) => {
+      const wasInCart = cart.meals.some((m) => m.menu_id === updated.id);
+      setMeals((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+      cart.syncMenuInCart(updated);
+      setEditingMenu(null);
+      showToast(
+        wasInCart
+          ? `Updated "${updated.name}" & synced Cart`
+          : `Updated "${updated.name}"`
+      );
+    },
+    [cart, showToast]
+  );
 
   const hasStickyCartCta =
     activeTab === 'cart' && (cart.meals.length > 0 || cart.individualItems.length > 0);
@@ -115,6 +142,7 @@ export function App() {
               setMeals((prev) => [menu, ...prev]);
               showToast(`Saved "${menu.name}" (${menu.visibility})`);
             }}
+            onEditMenu={setEditingMenu}
             onMenuDeleted={(menuId) => {
               setMeals((prev) => prev.filter((m) => m.id !== menuId));
               showToast('Custom menu removed');
@@ -142,6 +170,8 @@ export function App() {
             individualItems={cart.individualItems}
             ingredientsById={ingredientsById}
             productsById={productsById}
+            editableMenusById={editableMenusById}
+            onEditMenu={setEditingMenu}
             onUpdateMealServings={cart.updateMealServings}
             onRemoveMeal={cart.removeMeal}
             onUpdateIndividualQty={cart.updateIndividualQty}
@@ -161,6 +191,16 @@ export function App() {
         cartCount={cart.totalCartItems}
         onSelect={setActiveTab}
       />
+
+      {editingMenu && (
+        <NewMenuModal
+          key={editingMenu.id}
+          ingredients={ingredients}
+          initialMenu={editingMenu}
+          onClose={() => setEditingMenu(null)}
+          onSaved={handleMenuUpdated}
+        />
+      )}
 
       {runPlanOpen && (
         <RunPlanOverlay

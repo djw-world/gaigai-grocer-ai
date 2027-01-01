@@ -40,3 +40,12 @@
 3. **Catalog, Resolver & Cart Polish (`ingredientResolver.ts`, `runPlanner.ts`, `client/`):**
    - Guarded `ingredientResolver.ts` against SQLite `PRIMARY KEY` collisions when Ollama returns a display name slug matching another ingredient ID.
    - Removed the silent 60-item cap in `IngredientsTab` (progressive "Show more"), fixed `'Oils & Sauces'` → `'Pantry & Sauces'` default weights, fixed gram input backspacing, stopped freezing stale `preferred_product_id` snapshots in Cart, aligned `runPlanner` default `userId` to `'local-user'`, used leg-by-leg `prevPoint` origins for multi-stop Google Maps links, and scoped Run Plan picked counts to active stops.
+
+## 2027-01-01 — Edit Custom Menu (`agent/edit-custom-menu`)
+
+1. **Transactional Full-Item Replacement on `PATCH /api/meals/:id` (`server/src/routes/meals.ts`):**
+   - Extended `PATCH /api/meals/:id` to accept optional `servings` and `items` (min 1 ingredient, all canonical IDs validated before mutating) and replace `menu_items` inside a SQLite transaction alongside metadata updates. Seeded starter menus remain read-only (`403`).
+2. **Unified Create/Edit Modal with In-Place Swap & Dynamic Brand Preferences (`NewMenuModal.tsx`):**
+   - Reused `NewMenuModal` in edit mode (mounted in `App.tsx` so both `MealsTab` and `CartTab` can edit custom menus) with one-tap in-place ingredient swapping (preserving gram weight), improved search ranking/limit (up to 20 matches), and without freezing `preferred_product_id` into `menu_items`.
+3. **Cart Sync & Static Preview Parity (`useCart.ts`, `staticAdapter.ts`):**
+   - Added `syncMenuInCart` so editing a custom menu automatically updates any matching entry already in the Cart while keeping the user's planned servings count, plus `updateCustomMenuStatic` for GitHub Pages preview mode.

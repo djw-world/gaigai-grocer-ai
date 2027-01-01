@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Minus,
   Package,
+  Pencil,
   Plus,
   ShoppingBag,
   Trash2,
@@ -18,6 +19,7 @@ import {
   type CartIndividualItem,
   type CartMealEntry,
   type IngredientWithProducts,
+  type Menu,
   type Product,
 } from '@sg-grocer/shared';
 
@@ -26,6 +28,8 @@ interface CartTabProps {
   individualItems: CartIndividualItem[];
   ingredientsById: Map<string, IngredientWithProducts>;
   productsById: Map<string, Product>;
+  editableMenusById?: Map<string, Menu>;
+  onEditMenu?: (menu: Menu) => void;
   onUpdateMealServings: (cartEntryId: string, delta: number) => void;
   onRemoveMeal: (cartEntryId: string) => void;
   onUpdateIndividualQty: (cartEntryId: string, deltaG: number) => void;
@@ -40,6 +44,8 @@ export function CartTab({
   individualItems,
   ingredientsById,
   productsById,
+  editableMenusById,
+  onEditMenu,
   onUpdateMealServings,
   onRemoveMeal,
   onUpdateIndividualQty,
@@ -115,6 +121,8 @@ export function CartTab({
               1
             );
 
+            const editableMenu = editableMenusById?.get(meal.menu_id);
+
             return (
               <article key={meal.cart_entry_id} className="card">
                 <div className="cart-meal-header">
@@ -147,6 +155,18 @@ export function CartTab({
                         <Plus size={13} />
                       </button>
                     </div>
+                    {editableMenu && onEditMenu && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon"
+                        aria-label={`Edit ${meal.name}`}
+                        title="Edit menu ingredients"
+                        data-edit-cart-meal-id={meal.menu_id}
+                        onClick={() => onEditMenu(editableMenu)}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost btn-icon"

@@ -31,7 +31,7 @@ A self-hosted, mobile-first web app / PWA built for Singapore home cooks who tra
 ```bash
 cp .env.example .env
 npm install
-npm run seed          # Seeds 170 SG staples, 30 branded SKUs, 18 starter meals, 52 SG stores
+npm run seed          # Seeds 170 SG staples, 30 branded SKUs, 18 starter meals, 66 SG stores
 npm run dev           # Starts Express API (:3000) and Vite frontend (:5173)
 ```
 
@@ -85,7 +85,7 @@ docker compose config # Validate Docker Compose YAML
 
 ## Refreshing Live Singapore Store Branches (Optional)
 
-The app ships with 52 curated Singapore store branches across supermarkets, RedMan/Phoon Huat, Scoop Wholefoods, Don Don Donki, Meidi-Ya, and NEA Wet Markets. To enrich from live OpenStreetMap Overpass API and NEA `data.gov.sg` GeoJSON:
+The app ships with 66 curated Singapore store branches across supermarkets, RedMan/Phoon Huat, Scoop Wholefoods, Don Don Donki, Meidi-Ya, and NEA Wet Markets. To enrich from live OpenStreetMap Overpass API and NEA `data.gov.sg` GeoJSON:
 
 ```bash
 curl -X POST http://localhost:3000/api/stores/refresh

@@ -52,10 +52,16 @@ const SG_LANDMARKS: Array<{ name: string; lat: number; lng: number }> = [
   { name: 'Novena', lat: 1.3204, lng: 103.8438 },
 ];
 
+function readThemeToken(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
 /**
  * Offline / restricted-WebView fallback grid layer so the map always renders a clean
  * cartographic grid with subtle Singapore district labels instead of an empty gray box
- * if all external tile CDNs are blocked.
+ * if all external tile CDNs are blocked. Colors derive from active M3 theme CSS tokens.
  */
 function createOfflineGridLayer(): L.GridLayer {
   const OfflineGrid = L.GridLayer.extend({
@@ -67,12 +73,15 @@ function createOfflineGridLayer(): L.GridLayer {
       const ctx = tile.getContext('2d');
       if (!ctx) return tile;
 
-      // Warm parchment map ground
-      ctx.fillStyle = '#efeae0';
+      const bg = readThemeToken('--map-grid-bg', 'canvas');
+      const gridLine = readThemeToken('--map-grid-line', 'gray');
+      const gridBorder = readThemeToken('--map-grid-border', 'gray');
+      const arterial = readThemeToken('--map-grid-arterial', 'gray');
+
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, size.x, size.y);
 
-      // Subtle minor & major street-block grid
-      ctx.strokeStyle = '#e3dccd';
+      ctx.strokeStyle = gridLine;
       ctx.lineWidth = 1;
       for (let i = 0; i < size.x; i += 32) {
         ctx.beginPath();
@@ -87,13 +96,11 @@ function createOfflineGridLayer(): L.GridLayer {
         ctx.stroke();
       }
 
-      // Tile border accent
-      ctx.strokeStyle = '#d7cfbe';
+      ctx.strokeStyle = gridBorder;
       ctx.lineWidth = 1.2;
       ctx.strokeRect(0, 0, size.x, size.y);
 
-      // Soft diagonal arterial hints
-      ctx.strokeStyle = '#e6dfd0';
+      ctx.strokeStyle = arterial;
       ctx.lineWidth = 2;
       if ((coords.x + coords.y) % 2 === 0) {
         ctx.beginPath();
@@ -154,7 +161,6 @@ export function OneMapView({
 
       if (idx >= TILE_PROVIDERS.length) {
         activeTileLayer = createOfflineGridLayer().addTo(map);
-        // Add subtle district reference markers on offline grid
         SG_LANDMARKS.forEach((lm) => {
           const icon = L.divIcon({
             className: 'sg-offline-label',
@@ -183,7 +189,6 @@ export function OneMapView({
 
       layer.on('tileerror', () => {
         errorCount += 1;
-        // Switch provider once multiple tiles fail without any successful load
         if (loadCount === 0 && errorCount >= 2 && providerIdx === idx) {
           providerIdx = idx + 1;
           mountProvider(providerIdx);
@@ -192,7 +197,6 @@ export function OneMapView({
 
       activeTileLayer = layer.addTo(map);
 
-      // Guard against silently stalled tile requests in restricted WebViews
       fallbackTimer = window.setTimeout(() => {
         if (!destroyed && loadCount === 0 && providerIdx === idx) {
           providerIdx = idx + 1;
@@ -208,7 +212,6 @@ export function OneMapView({
     layerGroupRef.current = group;
     landmarkGroupRef.current = landmarkGroup;
 
-    // Ensure Leaflet recalculates layout once modal/flex animation finishes
     const rafId = window.requestAnimationFrame(() => map.invalidateSize());
     const timerId = window.setTimeout(() => map.invalidateSize(), 200);
     const ro = new ResizeObserver(() => map.invalidateSize());
@@ -234,16 +237,18 @@ export function OneMapView({
 
     group.clearLayers();
     const boundsPoints: L.LatLngExpression[] = [[plan.origin.lat, plan.origin.lng]];
+    const primaryRouteColor = readThemeToken('--map-route-primary', 'currentColor');
+    const secondaryRouteColor = readThemeToken('--map-route-secondary', 'currentColor');
 
-    // Draw polylines for each leg
+    // Draw polylines for each leg using resolved M3 semantic map tokens
     plan.stops.forEach((stop, idx) => {
       const coords = stop.leg_from_previous.coordinates;
       if (coords.length >= 2) {
         const isSecondary = idx > 0;
         L.polyline(coords, {
-          color: isSecondary ? '#C66232' : '#166547',
+          color: isSecondary ? secondaryRouteColor : primaryRouteColor,
           weight: selectedStopNumber === stop.stop_number ? 5 : 4,
-          opacity: 0.9,
+          opacity: 0.92,
           dashArray: plan.mode === 'walk' ? '6 6' : undefined,
         }).addTo(group);
         coords.forEach((c) => boundsPoints.push(c));
@@ -260,7 +265,6 @@ export function OneMapView({
       return wrap;
     };
 
-    // Origin marker
     const originIcon = L.divIcon({
       className: '',
       html: '<div class="sg-pin-origin" title="Your Postal Code"></div>',
@@ -272,15 +276,14 @@ export function OneMapView({
       .bindPopup(makePopupEl('Start', plan.origin.address), { maxWidth: 220 })
       .addTo(group);
 
-    // Clickable store markers with popupAnchor lifted cleanly above the pin
     plan.stops.forEach((stop) => {
       const isSpecialty = stop.store.store_tag !== 'general_supermarket';
       const pinIcon = L.divIcon({
         className: '',
         html: `<div class="sg-pin ${isSpecialty ? 'sg-pin-specialty' : ''}">${Number(stop.stop_number)}</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-        popupAnchor: [0, -16],
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+        popupAnchor: [0, -17],
       });
 
       const marker = L.marker([stop.store.lat, stop.store.lng], { icon: pinIcon })
@@ -289,7 +292,11 @@ export function OneMapView({
             `Stop ${stop.stop_number}: ${stop.store.branch_name}`,
             `${stop.items.length} pack item(s)`
           ),
-          { maxWidth: 220, autoPanPaddingTopLeft: [16, 48] }
+          {
+            maxWidth: 196,
+            autoPanPaddingTopLeft: [16, 48],
+            autoPanPaddingBottomRight: [16, 16],
+          }
         )
         .on('click', () => onSelectStop(stop.stop_number))
         .addTo(group);

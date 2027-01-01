@@ -59,3 +59,14 @@
    - Added a custom `User-Agent` header (`GaiGaiGrocer/1.0`) and `Accept: application/json`, narrowed the brand regex clauses to `["shop"]` elements to cut server load, added automatic multi-mirror failover (`overpass-api.de` → `overpass.private.coffee` → `maps.mail.ru/osm/tools/overpass`), detected Overpass HTTP 200 `remark` timeouts, and surfaced underlying `err.cause` codes (e.g. `ECONNRESET`) in warnings instead of bare `fetch failed`.
 3. **OneMap Auth Diagnostics (`onemap.ts`, `runPlanner.ts`):**
    - Exposed `isConfigured()` / `getLastAuthError()` and logged non-OK OneMap `/getToken` responses so configured-but-failing credentials report the real auth issue instead of asking the user to configure `.env`.
+
+## 2027-01-01 — Material 3 Expressive Design System (`feat/design-system-m3-expressive`)
+
+1. **Synced Design System Skill (`.agents/skills/design-system/DESIGN.md` + `SKILL.md`):**
+   - Synced `DESIGN.md` (Antigravity / Pixel Material 3 Expressive) from Google Drive into `.agents/skills/design-system/DESIGN.md` alongside a lightweight `SKILL.md` discovery wrapper so workspace skills automatically expose it.
+2. **Brand Seed `#166547` Dynamic Tonal Roles & Automatic Light/Dark Theme (`tokens.css`, `App.tsx`):**
+   - Derived full Material 3 semantic tonal hierarchies (`surface` → `surfaceContainerLow` → `surfaceContainer` → `surfaceContainerHigh` → `surfaceContainerHighest`, `primary`/`primaryContainer`, `secondaryContainer`, `tertiary`/`tertiaryContainer`, `errorContainer`) for both **Dark Theme** (Primary Antigravity Feel) and **Light Theme** (Pixel Daytime Default) from the app's signature Pandan Emerald `#166547` seed hex.
+   - Removed all hardcoded hex/rgba colors across `global.css`, `NewMenuModal.tsx`, and `OneMapView.tsx` (map polylines and offline cartographic grid read active CSS custom properties at runtime). Added automatic `prefers-color-scheme` support plus a single 48×48 Light/Dark toggle in the minimal scroll-reactive Top App Bar.
+3. **Pure CSS Variables vs. Adding Tailwind CSS (`tokens.css`, `global.css`):**
+   - Retained zero-dependency semantic CSS variables (`tokens.css` + `global.css`, explicitly permitted by `DESIGN.md` Section 6) rather than introducing Tailwind into an already-built 7-component Vite client, avoiding dependency/Dockerfile churn while achieving 100% Material 3 Expressive tonal containment, `Inter` + `JetBrains Mono` typography scale, `20–28px` / `9999px` pill geometry, active nav pill indicator, `48px` mobile touch targets, and `880px` 2-column tablet/desktop responsiveness.
+

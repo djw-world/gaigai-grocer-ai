@@ -4,7 +4,7 @@
   "description": "Singapore home-cook macro estimator & deduplicated multi-store grocery run planner",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F7F5F0",
+  "background_color": "#101412",
   "theme_color": "#166547",
   "icons": [
     {

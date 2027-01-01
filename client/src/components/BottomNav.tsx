@@ -10,6 +10,7 @@ interface BottomNavProps {
 
 /**
  * Strictly 3 primary navigation tabs: Meals, Ingredients, Cart.
+ * Active destination uses a Material 3 Expressive rounded pill indicator (secondaryContainer).
  * No Run Plan tab exists in bottom nav — Run Plan launches exclusively from Cart's sticky CTA.
  */
 export function BottomNav({ activeTab, cartCount, onSelect }: BottomNavProps) {
@@ -22,8 +23,8 @@ export function BottomNav({ activeTab, cartCount, onSelect }: BottomNavProps) {
         aria-current={activeTab === 'meals' ? 'page' : undefined}
         onClick={() => onSelect('meals')}
       >
-        <span className="nav-tab-icon-wrap">
-          <UtensilsCrossed size={21} strokeWidth={activeTab === 'meals' ? 2.4 : 1.9} />
+        <span className="nav-tab-pill">
+          <UtensilsCrossed size={20} strokeWidth={activeTab === 'meals' ? 2.3 : 1.85} />
         </span>
         <span>Meals</span>
       </button>
@@ -35,8 +36,8 @@ export function BottomNav({ activeTab, cartCount, onSelect }: BottomNavProps) {
         aria-current={activeTab === 'ingredients' ? 'page' : undefined}
         onClick={() => onSelect('ingredients')}
       >
-        <span className="nav-tab-icon-wrap">
-          <Sprout size={21} strokeWidth={activeTab === 'ingredients' ? 2.4 : 1.9} />
+        <span className="nav-tab-pill">
+          <Sprout size={20} strokeWidth={activeTab === 'ingredients' ? 2.3 : 1.85} />
         </span>
         <span>Ingredients</span>
       </button>
@@ -48,8 +49,8 @@ export function BottomNav({ activeTab, cartCount, onSelect }: BottomNavProps) {
         aria-current={activeTab === 'cart' ? 'page' : undefined}
         onClick={() => onSelect('cart')}
       >
-        <span className="nav-tab-icon-wrap">
-          <ShoppingBag size={21} strokeWidth={activeTab === 'cart' ? 2.4 : 1.9} />
+        <span className="nav-tab-pill">
+          <ShoppingBag size={20} strokeWidth={activeTab === 'cart' ? 2.3 : 1.85} />
           {cartCount > 0 && (
             <span className="nav-badge" aria-label={`${cartCount} items in cart`}>
               {cartCount}

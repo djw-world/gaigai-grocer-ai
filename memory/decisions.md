@@ -49,3 +49,13 @@
    - Reused `NewMenuModal` in edit mode (mounted in `App.tsx` so both `MealsTab` and `CartTab` can edit custom menus) with one-tap in-place ingredient swapping (preserving gram weight), improved search ranking/limit (up to 20 matches), and without freezing `preferred_product_id` into `menu_items`.
 3. **Cart Sync & Static Preview Parity (`useCart.ts`, `staticAdapter.ts`):**
    - Added `syncMenuInCart` so editing a custom menu automatically updates any matching entry already in the Cart while keeping the user's planned servings count, plus `updateCustomMenuStatic` for GitHub Pages preview mode.
+
+## 2027-01-01 — Overpass Failover & NEA GeoJSON Store Sync Fix (`fix/store-sync-overpass-nea`)
+
+1. **NEA `data.gov.sg` GeoJSON Dataset ID (`config.ts`, `.env.example`, `storeSync.ts`):**
+   - Replaced the legacy CSV dataset ID `d_68a42f09f350881996d83f9cd73ab02f` ("List of Government Markets Hawker Centres", whose `name_of_centre,...` CSV header caused `JSON.parse` to throw `Unexpected token 'a'`) with the official GeoJSON dataset `d_4a086da0a5553be1d89383cd90d07ecd` ("Hawker Centres (GEOJSON)").
+   - Auto-upgrades `NEA_MARKETS_DATASET_ID=d_68a42f09f350881996d83f9cd73ab02f` in existing user `.env` files to `d_4a086da0a5553be1d89383cd90d07ecd`, supports both direct GeoJSON attributes (including numeric block/postal values and 3D coordinates) and HTML `Description` tables, skips demolished/closed sites, and validates JSON before parsing.
+2. **Overpass API Resilience (`storeSync.ts`, `config.ts`):**
+   - Added a custom `User-Agent` header (`GaiGaiGrocer/1.0`) and `Accept: application/json`, narrowed the brand regex clauses to `["shop"]` elements to cut server load, added automatic multi-mirror failover (`overpass-api.de` → `overpass.private.coffee` → `maps.mail.ru/osm/tools/overpass`), detected Overpass HTTP 200 `remark` timeouts, and surfaced underlying `err.cause` codes (e.g. `ECONNRESET`) in warnings instead of bare `fetch failed`.
+3. **OneMap Auth Diagnostics (`onemap.ts`, `runPlanner.ts`):**
+   - Exposed `isConfigured()` / `getLastAuthError()` and logged non-OK OneMap `/getToken` responses so configured-but-failing credentials report the real auth issue instead of asking the user to configure `.env`.

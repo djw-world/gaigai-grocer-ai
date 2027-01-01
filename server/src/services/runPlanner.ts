@@ -316,9 +316,18 @@ export async function generateRunPlan(
   }
 
   if (anyEstimated) {
-    warnings.push(
-      'Showing estimated route paths & ETAs (configure ONEMAP_EMAIL and ONEMAP_PASSWORD in .env for live OneMap Routing API paths).'
-    );
+    if (onemap.isConfigured?.()) {
+      const authErr = onemap.getLastAuthError?.();
+      warnings.push(
+        authErr
+          ? `Showing estimated route paths & ETAs (OneMap auth issue: ${authErr}).`
+          : 'Showing estimated route paths & ETAs (OneMap Routing API was temporarily unavailable).'
+      );
+    } else {
+      warnings.push(
+        'Showing estimated route paths & ETAs (configure ONEMAP_EMAIL and ONEMAP_PASSWORD in .env for live OneMap Routing API paths).'
+      );
+    }
   }
 
   return {

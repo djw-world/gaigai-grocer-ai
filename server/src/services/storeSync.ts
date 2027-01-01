@@ -1,6 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { StoreTag } from '@sg-grocer/shared';
-import type { AppConfig } from '../config.js';
+import {
+  DEFAULT_NEA_MARKETS_DATASET_ID,
+  LEGACY_NEA_CSV_DATASET_ID,
+  type AppConfig,
+} from '../config.js';
 import { slugifyId } from '../db/database.js';
 import { haversineDistanceM } from './onemap.js';
 
@@ -11,14 +15,17 @@ export interface StoreSyncSummary {
   warnings: string[];
 }
 
+export const STORE_SYNC_USER_AGENT =
+  'GaiGaiGrocer/1.0 (+https://github.com/djw-world/gaigai-grocer-ai)';
+
 export const OVERPASS_SG_STORES_QUERY = `
 [out:json][timeout:25];
 (
   node["shop"="supermarket"](1.22,103.60,1.47,104.05);
   way["shop"="supermarket"](1.22,103.60,1.47,104.05);
   relation["shop"="supermarket"](1.22,103.60,1.47,104.05);
-  node["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
-  way["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
+  node["shop"]["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
+  way["shop"]["name"~"Phoon Huat|RedMan|Scoop Wholefoods|Little Farms|Don Don Donki|Dondondonki|Meidi-?Ya|Scarlett|Shine Korea|Sheng Siong|FairPrice|Cold Storage|CS Fresh",i](1.22,103.60,1.47,104.05);
 );
 out center;
 `.trim();
@@ -142,10 +149,71 @@ export function shouldAutoSyncStores(db: Database.Database, maxAgeDays = 7): boo
   return Date.now() - latestMs > maxAgeDays * 24 * 60 * 60 * 1000;
 }
 
+function formatFetchError(err: unknown): string {
+  if (!(err instanceof Error)) return 'network error';
+  if (err.name === 'AbortError') return 'request timed out';
+  const cause = (err as Error & { cause?: unknown }).cause;
+  if (cause && typeof cause === 'object') {
+    const c = cause as { code?: string; message?: string };
+    const detail = c.code || c.message;
+    if (detail && !err.message.includes(detail)) {
+      return `${err.message} (${detail})`;
+    }
+  }
+  return err.message;
+}
+
+function extractNeaProperties(rawProps: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(rawProps)) {
+    if (value !== null && value !== undefined) {
+      out[key.toUpperCase()] = String(value).trim();
+    }
+  }
+
+  // Some data.gov.sg GeoJSON layers embed attributes in an HTML Description table
+  const htmlDesc = out.DESCRIPTION;
+  if (htmlDesc && htmlDesc.includes('<th')) {
+    const rowRe = /<th[^>]*>([^<]+)<\/th>\s*<td[^>]*>([^<]*)<\/td>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = rowRe.exec(htmlDesc)) !== null) {
+      const k = match[1]?.trim().toUpperCase();
+      const v = match[2]?.trim();
+      if (k && v && (!out[k] || /^kml_\d+$/i.test(out[k]))) {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+function buildNeaAddress(name: string, props: Record<string, string>): {
+  address: string;
+  postal_code: string | null;
+} {
+  const block = props.ADDRESSBLOCKHOUSENUMBER || '';
+  const street = props.ADDRESSSTREETNAME || '';
+  const building = props.ADDRESSBUILDINGNAME || '';
+  const rawPostal = (props.ADDRESSPOSTALCODE || '').replace(/\D/g, '');
+  const postalCode = /^\d{6}$/.test(rawPostal) ? rawPostal : null;
+
+  const streetLine = [block, street].filter(Boolean).join(' ').trim();
+  const address =
+    [
+      streetLine,
+      building && building.toLowerCase() !== name.toLowerCase() ? building : '',
+      postalCode ? `Singapore ${postalCode}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || 'Singapore';
+
+  return { address, postal_code: postalCode };
+}
+
 /**
  * Fetches live Singapore supermarket/specialty store coordinates from OpenStreetMap Overpass API
- * and NEA Hawker Centres / Markets GeoJSON from data.gov.sg, upserting into SQLite.
- * Gracefully degrades with warnings if offline or rate-limited.
+ * (with automatic public mirror failover) and NEA Hawker Centres / Markets GeoJSON from data.gov.sg,
+ * upserting into SQLite. Gracefully degrades with warnings if offline or rate-limited.
  */
 export async function syncSingaporeStores(
   db: Database.Database,
@@ -189,18 +257,40 @@ export async function syncSingaporeStores(
   `);
 
   // 1. Overpass API (OpenStreetMap Singapore supermarkets & specialty stores)
-  try {
+  // Try primary endpoint first, then fall back to public mirrors if overloaded or unreachable.
+  const overpassEndpoints = Array.from(
+    new Set(
+      [config.overpassApiUrl, ...(config.overpassFallbackUrls ?? [])]
+        .map((url) => url.trim())
+        .filter(Boolean)
+    )
+  );
+  const overpassErrors: string[] = [];
+  let overpassSucceeded = false;
+
+  for (const endpoint of overpassEndpoints) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     try {
-      const res = await fetch(config.overpassApiUrl, {
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          Accept: 'application/json',
+          'User-Agent': STORE_SYNC_USER_AGENT,
+        },
         body: `data=${encodeURIComponent(OVERPASS_SG_STORES_QUERY)}`,
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as {
+
+      const rawText = await res.text();
+      if (!rawText.trim().startsWith('{')) {
+        throw new Error('non-JSON response from Overpass mirror');
+      }
+
+      const json = JSON.parse(rawText) as {
+        remark?: string;
         elements?: Array<{
           type?: string;
           id: number;
@@ -210,8 +300,14 @@ export async function syncSingaporeStores(
           tags?: Record<string, string>;
         }>;
       };
+
+      const elements = json.elements ?? [];
+      if (json.remark && elements.length === 0) {
+        throw new Error(`Overpass runtime remark: ${json.remark}`);
+      }
+
       const tx = db.transaction(() => {
-        for (const el of json.elements ?? []) {
+        for (const el of elements) {
           const tags = el.tags ?? {};
           const name = tags.name?.trim();
           const lat = el.lat ?? el.center?.lat;
@@ -246,50 +342,112 @@ export async function syncSingaporeStores(
         }
       });
       tx();
+      overpassSucceeded = true;
+      break;
+    } catch (err) {
+      let host = endpoint;
+      try {
+        host = new URL(endpoint).host;
+      } catch {
+        // Keep raw endpoint label
+      }
+      overpassErrors.push(`${host}: ${formatFetchError(err)}`);
     } finally {
       clearTimeout(timer);
     }
-  } catch (err) {
+  }
+
+  if (!overpassSucceeded) {
     warnings.push(
-      `Overpass API unavailable (${err instanceof Error ? err.message : 'network error'}); using curated Singapore store dataset.`
+      `Overpass API unavailable (${overpassErrors.join('; ') || 'network error'}); using curated Singapore store dataset.`
     );
   }
 
   // 2. NEA Hawker Centres / Wet Markets GeoJSON (data.gov.sg)
   try {
+    const neaDatasetId =
+      !config.neaMarketsDatasetId || config.neaMarketsDatasetId === LEGACY_NEA_CSV_DATASET_ID
+        ? DEFAULT_NEA_MARKETS_DATASET_ID
+        : config.neaMarketsDatasetId;
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const pollUrl = `https://api-open.data.gov.sg/v1/public/api/datasets/${encodeURIComponent(
-        config.neaMarketsDatasetId
+        neaDatasetId
       )}/poll-download`;
-      const pollRes = await fetch(pollUrl, { signal: controller.signal });
-      if (!pollRes.ok) throw new Error(`HTTP ${pollRes.status}`);
-      const pollData = (await pollRes.json()) as { data?: { url?: string } };
-      if (!pollData.data?.url) throw new Error('Missing GeoJSON download URL');
 
-      const geoRes = await fetch(pollData.data.url, { signal: controller.signal });
+      let downloadUrl: string | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const pollRes = await fetch(pollUrl, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': STORE_SYNC_USER_AGENT,
+          },
+          signal: controller.signal,
+        });
+        if (!pollRes.ok) throw new Error(`HTTP ${pollRes.status}`);
+        const pollData = (await pollRes.json()) as { data?: { url?: string } };
+        if (pollData.data?.url) {
+          downloadUrl = pollData.data.url;
+          break;
+        }
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      }
+
+      if (!downloadUrl) throw new Error('Missing GeoJSON download URL');
+
+      const geoRes = await fetch(downloadUrl, {
+        headers: {
+          Accept: 'application/geo+json, application/json',
+          'User-Agent': STORE_SYNC_USER_AGENT,
+        },
+        signal: controller.signal,
+      });
       if (!geoRes.ok) throw new Error(`GeoJSON HTTP ${geoRes.status}`);
-      const geo = (await geoRes.json()) as {
+
+      const rawGeo = await geoRes.text();
+      if (!rawGeo.trim().startsWith('{')) {
+        throw new Error(
+          `Expected GeoJSON from dataset ${neaDatasetId}, received non-JSON payload`
+        );
+      }
+
+      const geo = JSON.parse(rawGeo) as {
         features?: Array<{
-          geometry?: { coordinates?: [number, number] };
-          properties?: Record<string, string>;
+          geometry?: { type?: string; coordinates?: number[] };
+          properties?: Record<string, unknown>;
         }>;
       };
 
       const tx = db.transaction(() => {
         for (const feat of geo.features ?? []) {
           const coords = feat.geometry?.coordinates;
-          const props = feat.properties ?? {};
-          const name = (props.NAME ?? props.Name ?? '').trim();
+          const props = extractNeaProperties(feat.properties ?? {});
+          const name = (props.NAME ?? '').trim();
           if (!coords || coords.length < 2 || !name) continue;
-          const [lng, lat] = coords;
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          if (props.STATUS && /(demolish|closed)/i.test(props.STATUS)) continue;
+
+          const lng = Number(coords[0]);
+          const lat = Number(coords[1]);
+          if (
+            !Number.isFinite(lat) ||
+            !Number.isFinite(lng) ||
+            lat < 1.15 ||
+            lat > 1.50 ||
+            lng < 103.55 ||
+            lng > 104.10
+          ) {
+            continue;
+          }
 
           if (isNearSeededBranch('NEA Wet Market', 'wet_market', lat, lng)) {
             continue;
           }
 
+          const { address, postal_code } = buildNeaAddress(name, props);
           upsert.run({
             id: slugifyId('nea', name),
             chain_name: 'NEA Wet Market',
@@ -297,10 +455,8 @@ export async function syncSingaporeStores(
             store_tag: 'wet_market',
             lat,
             lng,
-            address: props.ADDRESSSTREETNAME
-              ? `${props.ADDRESSBLOCKHOUSENUMBER ?? ''} ${props.ADDRESSSTREETNAME}, Singapore ${props.ADDRESSPOSTALCODE ?? ''}`.trim()
-              : 'Singapore',
-            postal_code: props.ADDRESSPOSTALCODE ?? null,
+            address,
+            postal_code,
             source: 'nea_datagovsg',
             updated_at: now,
           });
@@ -313,7 +469,7 @@ export async function syncSingaporeStores(
     }
   } catch (err) {
     warnings.push(
-      `NEA data.gov.sg markets feed unavailable (${err instanceof Error ? err.message : 'network error'}); using curated NEA markets.`
+      `NEA data.gov.sg markets feed unavailable (${formatFetchError(err)}); using curated NEA markets.`
     );
   }
 

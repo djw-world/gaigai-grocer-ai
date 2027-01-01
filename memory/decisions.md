@@ -70,3 +70,17 @@
 3. **Pure CSS Variables vs. Adding Tailwind CSS (`tokens.css`, `global.css`):**
    - Retained zero-dependency semantic CSS variables (`tokens.css` + `global.css`, explicitly permitted by `DESIGN.md` Section 6) rather than introducing Tailwind into an already-built 7-component Vite client, avoiding dependency/Dockerfile churn while achieving 100% Material 3 Expressive tonal containment, `Inter` + `JetBrains Mono` typography scale, `20–28px` / `9999px` pill geometry, active nav pill indicator, `48px` mobile touch targets, and `880px` 2-column tablet/desktop responsiveness.
 
+## 2027-01-01 — Guest-First Google Social Login & User State Persistence (`agent/sg-grocery-macro-helper-auth`)
+
+1. **Runtime Public Auth Config (`GET /api/auth/config`) for Prebuilt GHCR Images:**
+   - Because `Dockerfile` compiles the Vite SPA once at image build time, exposing `SUPABASE_URL` and `SUPABASE_ANON_KEY` via `GET /api/auth/config` lets TrueNAS SCALE / Docker Compose users enable Google Sign-In via runtime `.env` variables without rebuilding the container image (while `SUPABASE_JWT_SECRET` stays strictly server-side).
+2. **Dual HS256 + Asymmetric JWKS Verification (`server/src/middleware/auth.ts`):**
+   - Used `jose` to verify both legacy symmetric `HS256` tokens (`SUPABASE_JWT_SECRET`) and modern asymmetric `ES256`/`RS256`/`EdDSA` Supabase tokens (`SUPABASE_JWKS_URL` defaulting to `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`). Extracts only `sub` (`userId`) and `email`; ignores any custom state claims and any client-supplied `user_id`/`author_id`.
+3. **Fail-Closed Ownership & Race-Free Reset-on-Login Hydration (`me.ts`, `meals.ts`, `useCart.ts`, `App.tsx`):**
+   - Protected mutations (`POST/PATCH/DELETE /api/meals`, `PUT /api/ingredients/:id/preference`, `GET/PUT /api/me/state`, `GET/PUT /api/me/cart`) always require a valid Bearer JWT and enforce `author_id === req.auth.userId`.
+   - `useCart` tracks a `mutationVersion` counter incremented only on local user mutations (never on remote hydration), guaranteeing that signing in never echoes a local guest cart over the account's SQLite cart before `GET /api/me/cart` finishes loading. Non-empty guest carts show a confirmation warning both pre-OAuth and (if unconfirmed) post-login before discarding.
+4. **Target Repo Path & Mobile Meals Overflow Fix (`global.css`):**
+   - PRD referenced `/projects/sg-grocery-macro-helper`; implemented in connected repo `djw-world/gaigai-grocer-ai` on branch `agent/sg-grocery-macro-helper-auth`.
+   - Fixed mobile horizontal overflow caused by `.card-grid` using `1fr` (`minmax(auto, 1fr)`) instead of `minmax(0, 1fr)` with wide `.macro-strip` children, added `env(safe-area-inset-top, 0px)` to `.app-header`, and stacked `.auth-modal-actions` vertically on mobile screens.
+
+

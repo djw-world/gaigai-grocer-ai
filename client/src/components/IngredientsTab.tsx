@@ -15,12 +15,20 @@ import {
   type IngredientWithProducts,
   type StoreTag,
 } from '@sg-grocer/shared';
-import { resolveIngredients, saveIngredientPreference } from '../api/client';
+import {
+  ApiError,
+  IS_STATIC_PREVIEW,
+  resolveIngredients,
+  saveIngredientPreference,
+} from '../api/client';
+import type { AuthPromptReason } from './AuthPromptModal';
 
 interface IngredientsTabProps {
   ingredients: IngredientWithProducts[];
   categories: string[];
   loading: boolean;
+  isAuthenticated: boolean;
+  onRequireAuth: (reason: AuthPromptReason) => void;
   onAddIngredient: (
     ingredient: IngredientWithProducts,
     qtyG: number,
@@ -33,7 +41,7 @@ interface IngredientsTabProps {
 const STORE_LABELS: Record<StoreTag, string> = {
   general_supermarket: 'Supermarket',
   specialty_baking_health: 'Specialty Baking / Health',
-  japanese_asian: 'Japanese / Asian',
+  japanese_asian: 'Japanese & Asian',
   wet_market: 'Wet Market',
 };
 
@@ -43,6 +51,8 @@ export function IngredientsTab({
   ingredients,
   categories,
   loading,
+  isAuthenticated,
+  onRequireAuth,
   onAddIngredient,
   onCatalogUpdated,
   onToast,
@@ -55,6 +65,8 @@ export function IngredientsTab({
   const [customPriceDrafts, setCustomPriceDrafts] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState(false);
   const [resolveNote, setResolveNote] = useState<string | null>(null);
+
+  const canSavePreference = isAuthenticated || IS_STATIC_PREVIEW;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -106,6 +118,10 @@ export function IngredientsTab({
     ing: IngredientWithProducts,
     productId: string | null
   ) => {
+    if (!canSavePreference) {
+      onRequireAuth('preference');
+      return;
+    }
     try {
       const customPriceVal = customPriceDrafts[ing.id];
       const parsedPrice =
@@ -119,12 +135,20 @@ export function IngredientsTab({
       });
       await onCatalogUpdated();
       onToast(productId ? 'Preferred brand saved' : 'Reset to generic pack');
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireAuth('preference');
+        return;
+      }
       onToast('Could not save brand preference');
     }
   };
 
   const handleSaveCustomPrice = async (ing: IngredientWithProducts) => {
+    if (!canSavePreference) {
+      onRequireAuth('preference');
+      return;
+    }
     const raw = (customPriceDrafts[ing.id] ?? '').trim();
     const numeric = raw ? Number.parseFloat(raw) : null;
     if (raw && (!Number.isFinite(numeric) || (numeric ?? 0) <= 0)) {
@@ -138,7 +162,11 @@ export function IngredientsTab({
       });
       await onCatalogUpdated();
       onToast(numeric ? `Custom price S$${numeric.toFixed(2)} saved` : 'Custom price cleared');
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireAuth('preference');
+        return;
+      }
       onToast('Could not save custom price');
     }
   };
@@ -248,7 +276,7 @@ export function IngredientsTab({
               return (
                 <article key={ing.id} className="card">
                   <div className="meal-card-top">
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <h2 className="meal-card-title">{ing.name}</h2>
                       <div className="meal-card-meta-row">
                         <span className={`badge badge-store-${ing.default_store_tag}`}>
@@ -324,7 +352,9 @@ export function IngredientsTab({
                       }}
                     >
                       <Tag size={14} />
-                      {ing.products.length > 0 ? `${ing.products.length} brands` : 'Price'}
+                      {ing.products.length > 0
+                        ? `${ing.products.length} ${ing.products.length === 1 ? 'brand' : 'brands'}`
+                        : 'Price'}
                       {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </button>
                   </div>

@@ -9,6 +9,7 @@ import {
   type Menu,
   type MenuItem,
 } from '@sg-grocer/shared';
+import type { AuthMiddlewareSet } from '../middleware/auth.js';
 import { loadCatalogFromDb } from '../services/runPlanner.js';
 
 const menuItemInputSchema = z.object({
@@ -25,7 +26,6 @@ const createMenuSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(30)).max(6).optional().default([]),
   servings: z.number().int().min(1).max(20).optional().default(1),
   visibility: z.enum(['private', 'public']).default('private'),
-  author_id: z.string().trim().min(1).max(80).optional().default('local-user'),
   items: z
     .array(menuItemInputSchema)
     .min(1, 'Please add at least one ingredient to your menu.'),
@@ -70,7 +70,7 @@ interface MenuItemRow {
 function hydrateMenus(
   db: Database.Database,
   menuRows: MenuRow[],
-  userId: string
+  userId: string | null
 ): Menu[] {
   if (menuRows.length === 0) return [];
   const catalog = loadCatalogFromDb(db, userId);
@@ -138,35 +138,47 @@ function hydrateMenus(
   });
 }
 
-export function createMealsRouter(db: Database.Database): Router {
+export function createMealsRouter(
+  db: Database.Database,
+  auth: AuthMiddlewareSet
+): Router {
   const router = Router();
 
-  router.get('/', (req, res) => {
+  router.get('/', auth.optionalAuth, (req, res) => {
     const tag = typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
     const search = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const visibility = typeof req.query.visibility === 'string' ? req.query.visibility.trim() : '';
-    const userId =
-      typeof req.query.user_id === 'string' && req.query.user_id.trim()
-        ? req.query.user_id.trim()
-        : 'local-user';
+    // Strictly derived from verified JWT; guests never see any user's private menus
+    const userId = req.auth?.userId ?? null;
 
-    // Show all public menus (seeded + community) plus the requesting user's private menus
-    const rows = db
-      .prepare<string, MenuRow>(
-        `SELECT * FROM menus
-         WHERE visibility = 'public' OR author_id = ?
-         ORDER BY is_seeded DESC, created_at DESC`
-      )
-      .all(userId);
+    const rows = userId
+      ? db
+          .prepare<string, MenuRow>(
+            `SELECT * FROM menus
+             WHERE visibility = 'public' OR author_id = ?
+             ORDER BY is_seeded DESC, created_at DESC`
+          )
+          .all(userId)
+      : db
+          .prepare<[], MenuRow>(
+            `SELECT * FROM menus
+             WHERE visibility = 'public'
+             ORDER BY is_seeded DESC, created_at DESC`
+          )
+          .all();
 
     let menus = hydrateMenus(db, rows, userId);
 
     if (visibility === 'private') {
-      menus = menus.filter((m) => m.visibility === 'private' && m.author_id === userId);
+      menus = userId
+        ? menus.filter((m) => m.visibility === 'private' && m.author_id === userId)
+        : [];
     } else if (visibility === 'public') {
       menus = menus.filter((m) => m.visibility === 'public');
     } else if (visibility === 'mine') {
-      menus = menus.filter((m) => !m.is_seeded && m.author_id === userId);
+      menus = userId
+        ? menus.filter((m) => !m.is_seeded && m.author_id === userId)
+        : [];
     }
 
     if (tag && tag !== 'All') {
@@ -187,7 +199,7 @@ export function createMealsRouter(db: Database.Database): Router {
     res.json({ meals: menus });
   });
 
-  router.post('/', (req, res) => {
+  router.post('/', auth.requireAuth, (req, res) => {
     const parsed = createMenuSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -198,6 +210,7 @@ export function createMealsRouter(db: Database.Database): Router {
     }
 
     const input = parsed.data;
+    const authorId = req.auth!.userId;
     const now = new Date().toISOString();
     const menuId = `menu_${crypto.randomUUID().slice(0, 12)}`;
 
@@ -223,7 +236,7 @@ export function createMealsRouter(db: Database.Database): Router {
         tags: JSON.stringify(input.tags),
         servings: input.servings,
         visibility: input.visibility,
-        author_id: input.author_id,
+        author_id: authorId,
         created_at: now,
         updated_at: now,
       });
@@ -255,26 +268,36 @@ export function createMealsRouter(db: Database.Database): Router {
     tx();
 
     const row = db.prepare<string, MenuRow>(`SELECT * FROM menus WHERE id = ?`).get(menuId)!;
-    const [hydrated] = hydrateMenus(db, [row], input.author_id);
+    const [hydrated] = hydrateMenus(db, [row], authorId);
     res.status(201).json({ meal: hydrated });
   });
 
-  router.patch('/:id', (req, res) => {
+  router.patch('/:id', auth.requireAuth, (req, res) => {
     const parsed = updateMenuSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid update payload', details: parsed.error.flatten() });
       return;
     }
 
+    const menuId = req.params.id;
+    if (!menuId) {
+      res.status(400).json({ error: 'Missing menu ID' });
+      return;
+    }
+
     const existing = db
       .prepare<string, MenuRow>(`SELECT * FROM menus WHERE id = ?`)
-      .get(req.params.id);
+      .get(menuId);
     if (!existing) {
       res.status(404).json({ error: 'Menu not found' });
       return;
     }
     if (existing.is_seeded === 1) {
       res.status(403).json({ error: 'Seeded starter menus cannot be modified' });
+      return;
+    }
+    if (existing.author_id !== req.auth!.userId) {
+      res.status(403).json({ error: 'You can only edit custom menus you created' });
       return;
     }
 
@@ -345,14 +368,20 @@ export function createMealsRouter(db: Database.Database): Router {
     tx();
 
     const updated = db.prepare<string, MenuRow>(`SELECT * FROM menus WHERE id = ?`).get(existing.id)!;
-    const [hydrated] = hydrateMenus(db, [updated], updated.author_id);
+    const [hydrated] = hydrateMenus(db, [updated], req.auth!.userId);
     res.json({ meal: hydrated });
   });
 
-  router.delete('/:id', (req, res) => {
+  router.delete('/:id', auth.requireAuth, (req, res) => {
+    const menuId = req.params.id;
+    if (!menuId) {
+      res.status(400).json({ error: 'Missing menu ID' });
+      return;
+    }
+
     const existing = db
       .prepare<string, MenuRow>(`SELECT * FROM menus WHERE id = ?`)
-      .get(req.params.id);
+      .get(menuId);
     if (!existing) {
       res.status(404).json({ error: 'Menu not found' });
       return;
@@ -361,8 +390,19 @@ export function createMealsRouter(db: Database.Database): Router {
       res.status(403).json({ error: 'Seeded starter menus cannot be deleted' });
       return;
     }
+    if (existing.author_id !== req.auth!.userId) {
+      res.status(403).json({ error: 'You can only delete custom menus you created' });
+      return;
+    }
 
-    db.prepare(`DELETE FROM menus WHERE id = ?`).run(existing.id);
+    const tx = db.transaction(() => {
+      db.prepare(`DELETE FROM menus WHERE id = ?`).run(existing.id);
+      db.prepare(`DELETE FROM cart_items WHERE user_id = ? AND menu_id = ?`).run(
+        req.auth!.userId,
+        existing.id
+      );
+    });
+    tx();
     res.status(204).send();
   });
 

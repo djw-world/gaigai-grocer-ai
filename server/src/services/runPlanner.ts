@@ -59,7 +59,7 @@ function buildGoogleMapsUrl(
 
 export function loadCatalogFromDb(
   db: Database.Database,
-  userId = 'local-user'
+  userId: string | null = null
 ): {
   ingredientsById: Map<string, IngredientWithProducts>;
   productsById: Map<string, Product>;
@@ -98,12 +98,14 @@ export function loadCatalogFromDb(
     }>(`SELECT * FROM products`)
     .all();
 
-  const prefRows = db
-    .prepare<string, UserIngredientPreference>(
-      `SELECT user_id, canonical_ingredient_id, preferred_product_id, custom_price_sgd, updated_at
-       FROM user_ingredient_preferences WHERE user_id = ?`
-    )
-    .all(userId);
+  const prefRows = userId
+    ? db
+        .prepare<string, UserIngredientPreference>(
+          `SELECT user_id, canonical_ingredient_id, preferred_product_id, custom_price_sgd, updated_at
+           FROM user_ingredient_preferences WHERE user_id = ?`
+        )
+        .all(userId)
+    : [];
 
   const prefsByIng = new Map<string, UserIngredientPreference>();
   for (const p of prefRows) {
@@ -178,7 +180,7 @@ export async function generateRunPlan(
   }
 
   // 2. Flatten & deduplicate cart items into whole retail packs
-  const catalog = loadCatalogFromDb(db, req.user_id ?? 'local-user');
+  const catalog = loadCatalogFromDb(db, req.user_id ?? null);
   const packBreakdown = computePackBreakdown(
     req.meals.map((m) => ({
       servings: m.servings,

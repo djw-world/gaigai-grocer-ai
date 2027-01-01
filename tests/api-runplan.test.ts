@@ -1,7 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { SignJWT } from 'jose';
 import { createApp, type AppContext } from '../server/src/app.js';
 import type { OneMapService } from '../server/src/services/onemap.js';
+
+const TEST_JWT_SECRET = 'test-supabase-jwt-secret-minimum-32-chars!!';
+const TEST_SUPABASE_URL = 'https://example-project.supabase.co';
+
+async function signTestJwt(userId: string, email = `${userId}@example.com`): Promise<string> {
+  return new SignJWT({ email, role: 'authenticated' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setSubject(userId)
+    .setAudience('authenticated')
+    .setIssuer(`${TEST_SUPABASE_URL}/auth/v1`)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(new TextEncoder().encode(TEST_JWT_SECRET));
+}
 
 function createOfflineOneMapStub(): OneMapService {
   return {
@@ -43,6 +58,18 @@ function createOfflineOneMapStub(): OneMapService {
   } as unknown as OneMapService;
 }
 
+function createTestApp() {
+  return createApp({
+    dbPath: ':memory:',
+    onemapService: createOfflineOneMapStub(),
+    config: {
+      supabaseUrl: TEST_SUPABASE_URL,
+      supabaseAnonKey: 'test-anon-key',
+      supabaseJwtSecret: TEST_JWT_SECRET,
+    },
+  });
+}
+
 describe('API Integration & Multi-Store Run Plan Tests', () => {
   let ctx: AppContext | null = null;
 
@@ -52,10 +79,11 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
   });
 
   it('seeds >= 150 SG staples, >= 15 starter meals, and SG store branches on boot', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+    ctx = createTestApp();
 
     const health = await request(ctx.app).get('/api/health').expect(200);
     expect(health.body.status).toBe('ok');
+    expect(health.body.auth_configured).toBe(true);
     expect(health.body.counts.ingredients).toBeGreaterThanOrEqual(150);
     expect(health.body.counts.meals).toBeGreaterThanOrEqual(15);
     expect(health.body.counts.products).toBeGreaterThanOrEqual(20);
@@ -63,17 +91,19 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
   });
 
   it('supports manual custom menu creation with private vs public visibility enforcement', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+    ctx = createTestApp();
+    const aliceToken = await signTestJwt('alice');
+    const bobToken = await signTestJwt('bob');
 
     const privateRes = await request(ctx.app)
       .post('/api/meals')
+      .set('Authorization', `Bearer ${aliceToken}`)
       .send({
         name: 'My Secret Bulk Chicken Rice',
         description: 'Manual entry test',
         tags: ['High-Protein'],
         servings: 1,
         visibility: 'private',
-        author_id: 'alice',
         items: [
           { canonical_ingredient_id: 'ing_chicken_breast', serving_qty_g: 200 },
           { canonical_ingredient_id: 'ing_jasmine_rice', serving_qty_g: 100 },
@@ -82,16 +112,17 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
       .expect(201);
 
     expect(privateRes.body.meal.visibility).toBe('private');
+    expect(privateRes.body.meal.author_id).toBe('alice');
     expect(privateRes.body.meal.macros_per_serving.protein_g).toBeGreaterThan(60);
 
     const publicRes = await request(ctx.app)
       .post('/api/meals')
+      .set('Authorization', `Bearer ${aliceToken}`)
       .send({
         name: 'Community Matcha Oats',
         tags: ['Breakfast'],
         servings: 1,
         visibility: 'public',
-        author_id: 'alice',
         items: [
           { canonical_ingredient_id: 'ing_oat_flour', serving_qty_g: 60 },
           { canonical_ingredient_id: 'ing_matcha_powder', serving_qty_g: 5 },
@@ -102,30 +133,37 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     expect(publicRes.body.meal.visibility).toBe('public');
 
     // Alice sees both her private and public menus
-    const aliceMeals = await request(ctx.app).get('/api/meals?user_id=alice').expect(200);
+    const aliceMeals = await request(ctx.app)
+      .get('/api/meals')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(200);
     const aliceNames = aliceMeals.body.meals.map((m: { name: string }) => m.name);
     expect(aliceNames).toContain('My Secret Bulk Chicken Rice');
     expect(aliceNames).toContain('Community Matcha Oats');
 
     // Bob sees the public menu, NOT Alice's private menu
-    const bobMeals = await request(ctx.app).get('/api/meals?user_id=bob').expect(200);
+    const bobMeals = await request(ctx.app)
+      .get('/api/meals')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .expect(200);
     const bobNames = bobMeals.body.meals.map((m: { name: string }) => m.name);
     expect(bobNames).toContain('Community Matcha Oats');
     expect(bobNames).not.toContain('My Secret Bulk Chicken Rice');
   });
 
   it('supports editing a custom menu to swap ingredients, update grams, and recalculate macros', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+    ctx = createTestApp();
+    const userToken = await signTestJwt('user-editor-1');
 
     const created = await request(ctx.app)
       .post('/api/meals')
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         name: 'Weekday Chicken Rice',
         description: 'Added jasmine rice by mistake',
         tags: ['High-Protein'],
         servings: 1,
         visibility: 'private',
-        author_id: 'local-user',
         items: [
           { canonical_ingredient_id: 'ing_chicken_breast', serving_qty_g: 200 },
           { canonical_ingredient_id: 'ing_jasmine_rice', serving_qty_g: 100 },
@@ -139,6 +177,7 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     // Swap Jasmine Rice -> Brown Rice and adjust name/description/visibility/tags
     const patched = await request(ctx.app)
       .patch(`/api/meals/${menuId}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         name: 'Weekday Chicken Brown Rice',
         description: 'Fixed to brown rice',
@@ -161,7 +200,10 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     expect(patched.body.meal.macros_per_serving.fat_g).toBeGreaterThan(originalFat);
 
     // Confirm changes persisted in SQLite via GET /api/meals
-    const listed = await request(ctx.app).get('/api/meals?user_id=local-user').expect(200);
+    const listed = await request(ctx.app)
+      .get('/api/meals')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(200);
     const saved = listed.body.meals.find((m: { id: string }) => m.id === menuId);
     expect(saved).toBeDefined();
     expect(saved.items.map((i: { canonical_ingredient_id: string }) => i.canonical_ingredient_id)).toEqual([
@@ -172,17 +214,22 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     // Reject empty items array and unknown ingredient ID without corrupting existing items
     await request(ctx.app)
       .patch(`/api/meals/${menuId}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .send({ items: [] })
       .expect(400);
 
     await request(ctx.app)
       .patch(`/api/meals/${menuId}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .send({
         items: [{ canonical_ingredient_id: 'ing_does_not_exist', serving_qty_g: 100 }],
       })
       .expect(400);
 
-    const afterInvalid = await request(ctx.app).get('/api/meals?user_id=local-user').expect(200);
+    const afterInvalid = await request(ctx.app)
+      .get('/api/meals')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(200);
     const intact = afterInvalid.body.meals.find((m: { id: string }) => m.id === menuId);
     expect(intact.items).toHaveLength(2);
     expect(intact.items[1].canonical_ingredient_id).toBe('ing_brown_rice');
@@ -192,19 +239,21 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     expect(seeded).toBeDefined();
     await request(ctx.app)
       .patch(`/api/meals/${seeded.id}`)
+      .set('Authorization', `Bearer ${userToken}`)
       .send({ name: 'Hacked Seeded Meal' })
       .expect(403);
 
     await request(ctx.app)
       .patch('/api/meals/menu_nonexistent')
+      .set('Authorization', `Bearer ${userToken}`)
       .send({ name: 'Missing Meal' })
       .expect(404);
   });
 
-  it('keeps standard staples in 1 supermarket stop and splits oat flour to a secondary specialty store', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+  it('keeps standard staples in 1 supermarket stop and splits oat flour to a secondary specialty store (guest mode)', async () => {
+    ctx = createTestApp();
 
-    // 1. Staples only -> single supermarket stop
+    // 1. Staples only -> single supermarket stop (no Authorization header = guest mode)
     const singleStop = await request(ctx.app)
       .post('/api/run-plan')
       .send({
@@ -265,7 +314,7 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
   });
 
   it('rejects invalid postal codes and empty carts cleanly with HTTP 400', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+    ctx = createTestApp();
 
     await request(ctx.app)
       .post('/api/run-plan')
@@ -289,12 +338,13 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
   });
 
   it('persists user branded product preference and reflects it in Run Plan checkout', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+    ctx = createTestApp();
+    const token = await signTestJwt('user-pref-1');
 
     await request(ctx.app)
       .put('/api/ingredients/ing_chicken_breast/preference')
+      .set('Authorization', `Bearer ${token}`)
       .send({
-        user_id: 'local-user',
         preferred_product_id: 'prod_sadia_chicken_breast_1000',
         custom_price_sgd: 8.8,
       })
@@ -302,10 +352,10 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
 
     const planRes = await request(ctx.app)
       .post('/api/run-plan')
+      .set('Authorization', `Bearer ${token}`)
       .send({
         postal_code: '238839',
         mode: 'pt',
-        user_id: 'local-user',
         meals: [],
         individual_items: [{ canonical_ingredient_id: 'ing_chicken_breast', serving_qty_g: 700 }],
       })
@@ -318,8 +368,9 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     expect(item.brand_label).toContain('Sadia');
   });
 
-  it('serves live HTTP POST /api/meals and POST /api/run-plan cleanly over TCP', async () => {
-    ctx = createApp({ dbPath: ':memory:', onemapService: createOfflineOneMapStub() });
+  it('serves live HTTP POST /api/meals (authed) and POST /api/run-plan (guest) cleanly over TCP', async () => {
+    ctx = createTestApp();
+    const token = await signTestJwt('tcp-user');
     const server = await new Promise<import('node:http').Server>((resolve) => {
       const s = ctx!.app.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -329,13 +380,15 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     try {
       const mealResp = await fetch(`${baseUrl}/api/meals`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           name: 'Quick Tuna Egg Bowl',
           visibility: 'public',
           tags: ['High-Protein'],
           servings: 1,
-          author_id: 'local-user',
           items: [
             { canonical_ingredient_id: 'ing_canned_tuna', serving_qty_g: 100 },
             { canonical_ingredient_id: 'ing_eggs', serving_qty_g: 100 },
@@ -371,4 +424,3 @@ describe('API Integration & Multi-Store Run Plan Tests', () => {
     }
   });
 });
-

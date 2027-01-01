@@ -4,19 +4,24 @@ import {
   ChevronUp,
   Globe,
   Lock,
+  LogIn,
   Pencil,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react';
 import { formatGrams, type IngredientWithProducts, type Menu } from '@sg-grocer/shared';
-import { deleteCustomMenu } from '../api/client';
+import { ApiError, deleteCustomMenu, IS_STATIC_PREVIEW } from '../api/client';
+import type { AuthPromptReason } from './AuthPromptModal';
 import { NewMenuModal } from './NewMenuModal';
 
 interface MealsTabProps {
   meals: Menu[];
   ingredients: IngredientWithProducts[];
   loading: boolean;
+  isAuthenticated: boolean;
+  currentUserId: string | null;
+  onRequireAuth: (reason: AuthPromptReason) => void;
   onAddMeal: (meal: Menu) => void;
   onMenuCreated: (menu: Menu) => void;
   onEditMenu: (menu: Menu) => void;
@@ -37,6 +42,9 @@ export function MealsTab({
   meals,
   ingredients,
   loading,
+  isAuthenticated,
+  currentUserId,
+  onRequireAuth,
   onAddMeal,
   onMenuCreated,
   onEditMenu,
@@ -47,10 +55,21 @@ export function MealsTab({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
 
+  const isOwnedMenu = (meal: Menu): boolean => {
+    if (meal.is_seeded) return false;
+    if (IS_STATIC_PREVIEW) return true;
+    return currentUserId !== null && meal.author_id === currentUserId;
+  };
+
   const visibleMeals = useMemo(() => {
     const q = search.trim().toLowerCase();
     return meals.filter((meal) => {
-      if (selectedFilter === 'My Menus' && meal.is_seeded) return false;
+      if (selectedFilter === 'My Menus') {
+        if (meal.is_seeded) return false;
+        if (!IS_STATIC_PREVIEW && (!currentUserId || meal.author_id !== currentUserId)) {
+          return false;
+        }
+      }
       if (
         selectedFilter !== 'All' &&
         selectedFilter !== 'My Menus' &&
@@ -65,14 +84,20 @@ export function MealsTab({
         meal.items.some((i) => i.ingredient_name?.toLowerCase().includes(q))
       );
     });
-  }, [meals, selectedFilter, search]);
+  }, [meals, selectedFilter, search, currentUserId]);
 
   const handleDelete = async (meal: Menu) => {
+    if (!isAuthenticated && !IS_STATIC_PREVIEW) {
+      onRequireAuth('edit_menu');
+      return;
+    }
     try {
       await deleteCustomMenu(meal.id);
       onMenuDeleted(meal.id);
-    } catch {
-      // handled silently if seeded
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireAuth('edit_menu');
+      }
     }
   };
 
@@ -121,6 +146,21 @@ export function MealsTab({
         <div className="empty-state">
           <p>Loading Singapore starter meals...</p>
         </div>
+      ) : selectedFilter === 'My Menus' && !isAuthenticated && !IS_STATIC_PREVIEW ? (
+        <div className="empty-state">
+          <h3>Sign in to view your custom menus</h3>
+          <p>
+            Save private or public custom recipes and sync them across all your devices with
+            Google Sign-In.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onRequireAuth('create_menu')}
+          >
+            <LogIn size={16} /> Sign in with Google
+          </button>
+        </div>
       ) : visibleMeals.length === 0 ? (
         <div className="empty-state">
           <h3>No matching meals</h3>
@@ -137,6 +177,7 @@ export function MealsTab({
         <div className="card-grid">
           {visibleMeals.map((meal) => {
             const isExpanded = expandedId === meal.id;
+            const canManage = isOwnedMenu(meal);
             const hasSpecialty = meal.items.some(
               (i) =>
                 i.default_store_tag === 'specialty_baking_health' ||
@@ -146,7 +187,7 @@ export function MealsTab({
             return (
               <article key={meal.id} className="card">
                 <div className="meal-card-top">
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <h2 className="meal-card-title">{meal.name}</h2>
                     {meal.description && <p className="meal-card-desc">{meal.description}</p>}
                   </div>
@@ -204,7 +245,7 @@ export function MealsTab({
                       {meal.items.length} ingredients
                       {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </button>
-                    {!meal.is_seeded && (
+                    {canManage && (
                       <>
                         <button
                           type="button"
@@ -247,6 +288,8 @@ export function MealsTab({
       {showNewModal && (
         <NewMenuModal
           ingredients={ingredients}
+          isAuthenticated={isAuthenticated}
+          onRequireAuth={onRequireAuth}
           onClose={() => setShowNewModal(false)}
           onCreated={(menu) => {
             onMenuCreated(menu);

@@ -1,18 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Moon, ShoppingBasket, Sun } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LogIn, Moon, ShoppingBasket, Sun } from 'lucide-react';
 import type { IngredientWithProducts, Menu, Product } from '@sg-grocer/shared';
-import { fetchIngredients, fetchMeals, IS_STATIC_PREVIEW } from './api/client';
-import { useCart } from './store/useCart';
+import {
+  fetchIngredients,
+  fetchMeals,
+  fetchUserCart,
+  fetchUserState,
+  IS_STATIC_PREVIEW,
+  saveUserCart,
+  saveUserState,
+} from './api/client';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { clearStoredGuestCart, useCart } from './store/useCart';
 import { BottomNav, type ActiveTab } from './components/BottomNav';
 import { MealsTab } from './components/MealsTab';
 import { IngredientsTab } from './components/IngredientsTab';
 import { CartTab } from './components/CartTab';
 import { NewMenuModal } from './components/NewMenuModal';
 import { RunPlanOverlay } from './components/RunPlanOverlay';
+import {
+  AuthPromptModal,
+  type AuthModalMode,
+  type AuthPromptReason,
+} from './components/AuthPromptModal';
 
 type ThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'sg_grocer_theme_v1';
+const POSTAL_STORAGE_KEY = 'sg_grocer_postal_v1';
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -29,7 +44,20 @@ function getInitialTheme(): ThemeMode {
   return 'dark';
 }
 
-export function App() {
+function getUserChipLabel(name?: string | null, email?: string | null): string {
+  if (name && name.trim()) {
+    return name.trim().split(/\s+/)[0] ?? 'Account';
+  }
+  if (email && email.includes('@')) {
+    return email.split('@')[0] ?? 'Account';
+  }
+  return 'Account';
+}
+
+function AppContent() {
+  const auth = useAuth();
+  const isAuthenticated = Boolean(auth.user);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('meals');
   const [meals, setMeals] = useState<Menu[]>([]);
   const [ingredients, setIngredients] = useState<IngredientWithProducts[]>([]);
@@ -42,7 +70,17 @@ export function App() {
   const [scrolled, setScrolled] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
 
-  const cart = useCart();
+  const [savedPostalCode, setSavedPostalCode] = useState<string | null>(null);
+  const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
+  const [authModal, setAuthModal] = useState<{
+    mode: AuthModalMode;
+    reason?: AuthPromptReason;
+  } | null>(null);
+
+  const cart = useCart({ persistToLocalStorage: !isAuthenticated });
+  const lastSavedCartVersionRef = useRef<number>(0);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -89,7 +127,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 2400);
+    const id = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(id);
   }, [toast]);
 
@@ -110,9 +148,138 @@ export function App() {
     }
   }, []);
 
+  // Load initial public/guest catalog once auth finishes initializing
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (auth.loading) return;
+    if (!auth.user) {
+      setHydratedUserId(null);
+      setSavedPostalCode(null);
+      void loadData();
+    }
+  }, [auth.loading, auth.user, loadData]);
+
+  const hydrateAccountState = useCallback(
+    async (userId: string, email: string | null) => {
+      try {
+        setError(null);
+        // Reset-on-login: discard local guest cart and load account state from SQLite
+        clearStoredGuestCart();
+        const [mealsList, ingResp, userState, userCart] = await Promise.all([
+          fetchMeals(),
+          fetchIngredients(),
+          fetchUserState(),
+          fetchUserCart(),
+        ]);
+
+        setMeals(mealsList);
+        setIngredients(ingResp.ingredients);
+        setCategories(ingResp.categories);
+        setSavedPostalCode(userState.last_postal_code);
+        cartRef.current.replaceCart({
+          meals: userCart.meals,
+          individualItems: userCart.individual_items,
+        });
+        lastSavedCartVersionRef.current = cartRef.current.mutationVersion;
+        setHydratedUserId(userId);
+        setAuthModal((curr) =>
+          curr?.mode === 'confirm_cart_reset' || curr?.mode === 'sign_in' ? null : curr
+        );
+        showToast(
+          email
+            ? `Signed in as ${email} — account synced`
+            : 'Signed in — loaded your saved account state'
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load your saved account data.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Trigger account hydration whenever a user signs in (with non-empty guest cart guard)
+  useEffect(() => {
+    if (auth.loading || !auth.user) return;
+    if (hydratedUserId === auth.user.id) return;
+
+    const preConfirmed = auth.consumePreLoginConfirmation();
+    const hasGuestCart = !cartRef.current.isEmpty;
+
+    if (hasGuestCart && !preConfirmed) {
+      setLoading(false);
+      setAuthModal({ mode: 'confirm_cart_reset' });
+      return;
+    }
+
+    void hydrateAccountState(auth.user.id, auth.user.email);
+  }, [auth, hydratedUserId, hydrateAccountState]);
+
+  // Sync user-initiated cart mutations to SQLite while logged in and hydrated
+  useEffect(() => {
+    if (!auth.user || hydratedUserId !== auth.user.id) return;
+    if (cart.mutationVersion === lastSavedCartVersionRef.current) return;
+
+    const targetVersion = cart.mutationVersion;
+    const timer = window.setTimeout(() => {
+      void saveUserCart({
+        meals: cart.meals,
+        individual_items: cart.individualItems,
+      })
+        .then(() => {
+          lastSavedCartVersionRef.current = targetVersion;
+        })
+        .catch(() => {
+          // non-blocking sync failure; next mutation retries
+        });
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [auth.user, hydratedUserId, cart.meals, cart.individualItems, cart.mutationVersion]);
+
+  const handleRequireAuth = useCallback((reason: AuthPromptReason) => {
+    setAuthModal({ mode: 'sign_in', reason });
+  }, []);
+
+  const handleSignInWithGoogle = useCallback(async () => {
+    return auth.signInWithGoogle({ confirmCartReset: !cartRef.current.isEmpty });
+  }, [auth]);
+
+  const handleConfirmCartReset = useCallback(async () => {
+    if (!auth.user) return;
+    await hydrateAccountState(auth.user.id, auth.user.email);
+  }, [auth.user, hydrateAccountState]);
+
+  const handleSignOut = useCallback(
+    async (keepGuestCart = false) => {
+      await auth.signOut();
+      setHydratedUserId(null);
+      setSavedPostalCode(null);
+      setEditingMenu(null);
+      if (!keepGuestCart) {
+        cartRef.current.resetForGuest();
+        try {
+          localStorage.removeItem(POSTAL_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      await loadData();
+      showToast('Signed out — browsing as guest');
+    },
+    [auth, loadData, showToast]
+  );
+
+  const handlePostalCodeSaved = useCallback(
+    (postal: string) => {
+      if (!auth.user || hydratedUserId !== auth.user.id) return;
+      setSavedPostalCode(postal);
+      void saveUserState(postal).catch(() => {
+        // Run Plan endpoint also persists last_postal_code
+      });
+    },
+    [auth.user, hydratedUserId]
+  );
 
   const { ingredientsById, productsById } = useMemo(() => {
     const ingMap = new Map<string, IngredientWithProducts>();
@@ -129,12 +296,24 @@ export function App() {
   const editableMenusById = useMemo(() => {
     const map = new Map<string, Menu>();
     for (const meal of meals) {
-      if (!meal.is_seeded) {
+      if (meal.is_seeded) continue;
+      if (IS_STATIC_PREVIEW || (auth.user && meal.author_id === auth.user.id)) {
         map.set(meal.id, meal);
       }
     }
     return map;
-  }, [meals]);
+  }, [meals, auth.user]);
+
+  const handleRequestEditMenu = useCallback(
+    (menu: Menu) => {
+      if (!isAuthenticated && !IS_STATIC_PREVIEW) {
+        handleRequireAuth('edit_menu');
+        return;
+      }
+      setEditingMenu(menu);
+    },
+    [isAuthenticated, handleRequireAuth]
+  );
 
   const handleMenuUpdated = useCallback(
     (updated: Menu) => {
@@ -161,21 +340,51 @@ export function App() {
           <div className="brand-mark" aria-hidden="true">
             <ShoppingBasket size={20} />
           </div>
-          <div>
+          <div className="brand-text">
             <div className="brand-title">GaiGai Grocer</div>
             <p className="brand-subtitle">SG Macro &amp; Grocery Run Helper</p>
           </div>
         </div>
 
         <div className="header-actions">
-          {IS_STATIC_PREVIEW && (
+          {IS_STATIC_PREVIEW ? (
             <span
               className="preview-badge"
               title="Static GitHub Pages preview — data stays in browser localStorage with estimated routes"
             >
               Preview
             </span>
+          ) : auth.user ? (
+            <button
+              id="header-account-btn"
+              type="button"
+              className="auth-chip auth-chip-signed-in"
+              onClick={() => setAuthModal({ mode: 'account' })}
+              aria-label={`Account menu for ${auth.user.email ?? 'signed-in user'}`}
+            >
+              <span className="auth-avatar" aria-hidden="true">
+                {auth.user.avatar_url ? (
+                  <img src={auth.user.avatar_url} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  (auth.user.name?.[0] ?? auth.user.email?.[0] ?? 'G').toUpperCase()
+                )}
+              </span>
+              <span className="auth-chip-label">
+                {getUserChipLabel(auth.user.name, auth.user.email)}
+              </span>
+            </button>
+          ) : (
+            <button
+              id="header-signin-btn"
+              type="button"
+              className="auth-chip"
+              onClick={() => setAuthModal({ mode: 'sign_in', reason: 'header' })}
+            >
+              <LogIn size={15} />
+              <span>Sign in</span>
+            </button>
           )}
+
           <button
             id="theme-toggle-btn"
             type="button"
@@ -196,6 +405,11 @@ export function App() {
       )}
 
       <main className={`app-main ${hasStickyCartCta ? 'has-sticky-cta' : ''}`}>
+        {auth.authError && (
+          <div className="alert alert-error" style={{ marginBottom: 16 }}>
+            {auth.authError}
+          </div>
+        )}
         {error && (
           <div className="alert alert-error" style={{ marginBottom: 16 }}>
             {error}
@@ -207,6 +421,9 @@ export function App() {
             meals={meals}
             ingredients={ingredients}
             loading={loading}
+            isAuthenticated={isAuthenticated}
+            currentUserId={auth.user?.id ?? null}
+            onRequireAuth={handleRequireAuth}
             onAddMeal={(meal) => {
               cart.addMealToCart(meal, 1);
               showToast(`Added "${meal.name}" to Cart`);
@@ -215,9 +432,10 @@ export function App() {
               setMeals((prev) => [menu, ...prev]);
               showToast(`Saved "${menu.name}" (${menu.visibility})`);
             }}
-            onEditMenu={setEditingMenu}
+            onEditMenu={handleRequestEditMenu}
             onMenuDeleted={(menuId) => {
               setMeals((prev) => prev.filter((m) => m.id !== menuId));
+              cart.removeMealByMenuId(menuId);
               showToast('Custom menu removed');
             }}
           />
@@ -228,6 +446,8 @@ export function App() {
             ingredients={ingredients}
             categories={categories}
             loading={loading}
+            isAuthenticated={isAuthenticated}
+            onRequireAuth={handleRequireAuth}
             onAddIngredient={(ing, qtyG, prefProdId) => {
               cart.addIndividualIngredient(ing, qtyG, prefProdId);
               showToast(`Added ${qtyG}g ${ing.name} to Cart`);
@@ -244,7 +464,7 @@ export function App() {
             ingredientsById={ingredientsById}
             productsById={productsById}
             editableMenusById={editableMenusById}
-            onEditMenu={setEditingMenu}
+            onEditMenu={handleRequestEditMenu}
             onUpdateMealServings={cart.updateMealServings}
             onRemoveMeal={cart.removeMeal}
             onUpdateIndividualQty={cart.updateIndividualQty}
@@ -270,6 +490,8 @@ export function App() {
           key={editingMenu.id}
           ingredients={ingredients}
           initialMenu={editingMenu}
+          isAuthenticated={isAuthenticated}
+          onRequireAuth={handleRequireAuth}
           onClose={() => setEditingMenu(null)}
           onSaved={handleMenuUpdated}
         />
@@ -279,9 +501,35 @@ export function App() {
         <RunPlanOverlay
           meals={cart.meals}
           individualItems={cart.individualItems}
+          savedPostalCode={savedPostalCode}
+          isAuthenticated={isAuthenticated}
+          onPostalCodeSaved={handlePostalCodeSaved}
           onClose={() => setRunPlanOpen(false)}
         />
       )}
+
+      {authModal && (
+        <AuthPromptModal
+          mode={authModal.mode}
+          reason={authModal.reason}
+          user={auth.user}
+          authEnabled={auth.authEnabled}
+          guestCartCount={cart.totalCartItems}
+          savedPostalCode={savedPostalCode}
+          onClose={() => setAuthModal(null)}
+          onSignInWithGoogle={handleSignInWithGoogle}
+          onConfirmCartReset={handleConfirmCartReset}
+          onSignOut={() => handleSignOut(authModal.mode === 'confirm_cart_reset')}
+        />
+      )}
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

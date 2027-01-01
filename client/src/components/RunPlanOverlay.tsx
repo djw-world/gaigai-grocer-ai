@@ -27,6 +27,9 @@ import { OneMapView } from './OneMapView';
 interface RunPlanOverlayProps {
   meals: CartMealEntry[];
   individualItems: CartIndividualItem[];
+  savedPostalCode?: string | null;
+  isAuthenticated?: boolean;
+  onPostalCodeSaved?: (postalCode: string) => void;
   onClose: () => void;
 }
 
@@ -71,9 +74,15 @@ function formatDuration(seconds: number): string {
 export function RunPlanOverlay({
   meals,
   individualItems,
+  savedPostalCode,
+  isAuthenticated = false,
+  onPostalCodeSaved,
   onClose,
 }: RunPlanOverlayProps) {
   const [postalCode, setPostalCode] = useState<string>(() => {
+    if (isAuthenticated) {
+      return savedPostalCode ?? '';
+    }
     try {
       return localStorage.getItem(POSTAL_STORAGE_KEY) ?? '';
     } catch {
@@ -99,11 +108,14 @@ export function RunPlanOverlay({
 
       setError(null);
       setLoading(true);
-      try {
-        localStorage.setItem(POSTAL_STORAGE_KEY, cleaned);
-      } catch {
-        // ignore storage error
+      if (!isAuthenticated) {
+        try {
+          localStorage.setItem(POSTAL_STORAGE_KEY, cleaned);
+        } catch {
+          // ignore storage error
+        }
       }
+      onPostalCodeSaved?.(cleaned);
 
       try {
         const result = await fetchRunPlan({
@@ -136,7 +148,7 @@ export function RunPlanOverlay({
         setLoading(false);
       }
     },
-    [meals, individualItems]
+    [meals, individualItems, isAuthenticated, onPostalCodeSaved]
   );
 
   // If user already had a saved SG postal code, compute plan automatically on open

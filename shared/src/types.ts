@@ -244,3 +244,34 @@ export interface ResolveIngredientsResponse {
   ollama_calls: number;
   total_llm_tokens_used: number;
 }
+
+export interface AuthConfigResponse {
+  enabled: boolean;
+  provider: 'google';
+  supabase_url: string | null;
+  supabase_anon_key: string | null;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  name?: string | null;
+  avatar_url?: string | null;
+}
+
+export interface UserState {
+  user_id: string;
+  email: string | null;
+  last_postal_code: string | null;
+  updated_at: string | null;
+}
+
+export interface UserCartPayload {
+  meals: CartMealEntry[];
+  individual_items: CartIndividualItem[];
+}
+
+export interface UserCartResponse extends UserCartPayload {
+  updated_at: string | null;
+}
+

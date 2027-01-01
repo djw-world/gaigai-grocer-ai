@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { isValidSgPostalCode, type StoreBranch } from '@sg-grocer/shared';
 import type { AppConfig } from '../config.js';
+import type { AuthMiddlewareSet } from '../middleware/auth.js';
 import type { OneMapService } from '../services/onemap.js';
 import { generateRunPlan } from '../services/runPlanner.js';
 import { syncSingaporeStores } from '../services/storeSync.js';
@@ -15,7 +16,6 @@ const runPlanSchema = z.object({
       message: 'Please enter a valid 6-digit Singapore postal code (e.g. 238839 or 529510).',
     }),
   mode: z.enum(['walk', 'drive', 'cycle', 'pt']).default('walk'),
-  user_id: z.string().trim().min(1).max(80).optional().default('local-user'),
   meals: z
     .array(
       z.object({
@@ -46,11 +46,12 @@ const runPlanSchema = z.object({
 export function createRunPlanRouter(
   db: Database.Database,
   onemap: OneMapService,
-  config: AppConfig
+  config: AppConfig,
+  auth: AuthMiddlewareSet
 ): Router {
   const router = Router();
 
-  router.post('/run-plan', async (req, res) => {
+  router.post('/run-plan', auth.optionalAuth, async (req, res) => {
     const parsed = runPlanSchema.safeParse(req.body);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0]?.message ?? 'Invalid Run Plan request';
@@ -72,7 +73,27 @@ export function createRunPlanRouter(
     }
 
     try {
-      const plan = await generateRunPlan(db, onemap, parsed.data);
+      const authenticatedUserId = req.auth?.userId;
+      const plan = await generateRunPlan(db, onemap, {
+        ...parsed.data,
+        user_id: authenticatedUserId,
+      });
+
+      if (authenticatedUserId) {
+        const now = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO user_state (user_id, last_postal_code, updated_at)
+          VALUES (@user_id, @last_postal_code, @updated_at)
+          ON CONFLICT(user_id) DO UPDATE SET
+            last_postal_code = excluded.last_postal_code,
+            updated_at = excluded.updated_at
+        `).run({
+          user_id: authenticatedUserId,
+          last_postal_code: parsed.data.postal_code,
+          updated_at: now,
+        });
+      }
+
       res.json(plan);
     } catch (err) {
       res.status(400).json({

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { AppConfig } from '../config.js';
+import type { AuthMiddlewareSet } from '../middleware/auth.js';
 import type { OllamaClient } from '../services/ollama.js';
 import { resolveIngredientsBatch } from '../services/ingredientResolver.js';
 import { loadCatalogFromDb } from '../services/runPlanner.js';
@@ -11,7 +12,6 @@ const resolveSchema = z.object({
 });
 
 const preferenceSchema = z.object({
-  user_id: z.string().trim().min(1).max(80).optional().default('local-user'),
   preferred_product_id: z.string().nullable().optional().default(null),
   custom_price_sgd: z.number().positive().max(500).nullable().optional().default(null),
 });
@@ -19,20 +19,19 @@ const preferenceSchema = z.object({
 export function createIngredientsRouter(
   db: Database.Database,
   ollama: OllamaClient,
-  config: AppConfig
+  config: AppConfig,
+  auth: AuthMiddlewareSet
 ): Router {
   const router = Router();
 
-  router.get('/', (req, res) => {
+  router.get('/', auth.optionalAuth, (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const category =
       typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const storeTag =
       typeof req.query.store_tag === 'string' ? req.query.store_tag.trim() : '';
-    const userId =
-      typeof req.query.user_id === 'string' && req.query.user_id.trim()
-        ? req.query.user_id.trim()
-        : 'local-user';
+    // Strictly derived from verified JWT; guests receive null preferences
+    const userId = req.auth?.userId ?? null;
 
     const catalog = loadCatalogFromDb(db, userId);
     let items = Array.from(catalog.ingredientsById.values());
@@ -95,7 +94,7 @@ export function createIngredientsRouter(
     }
   });
 
-  router.put('/:ingredientId/preference', (req, res) => {
+  router.put('/:ingredientId/preference', auth.requireAuth, (req, res) => {
     const parsed = preferenceSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -105,7 +104,12 @@ export function createIngredientsRouter(
       return;
     }
 
-    const { ingredientId } = req.params;
+    const ingredientId = req.params.ingredientId;
+    if (!ingredientId) {
+      res.status(400).json({ error: 'Missing ingredient ID' });
+      return;
+    }
+    const userId = req.auth!.userId;
     const ingExists = db
       .prepare<string, { id: string }>(`SELECT id FROM ingredients WHERE id = ?`)
       .get(ingredientId);
@@ -140,7 +144,7 @@ export function createIngredientsRouter(
         custom_price_sgd = excluded.custom_price_sgd,
         updated_at = excluded.updated_at
     `).run({
-      user_id: parsed.data.user_id,
+      user_id: userId,
       canonical_ingredient_id: ingredientId,
       preferred_product_id: parsed.data.preferred_product_id,
       custom_price_sgd: parsed.data.custom_price_sgd,
@@ -149,7 +153,7 @@ export function createIngredientsRouter(
 
     res.json({
       preference: {
-        user_id: parsed.data.user_id,
+        user_id: userId,
         canonical_ingredient_id: ingredientId,
         preferred_product_id: parsed.data.preferred_product_id,
         custom_price_sgd: parsed.data.custom_price_sgd,

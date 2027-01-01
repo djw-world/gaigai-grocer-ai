@@ -122,6 +122,29 @@ CREATE TABLE IF NOT EXISTS route_cache (
   source TEXT NOT NULL DEFAULT 'onemap',
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS user_state (
+  user_id TEXT PRIMARY KEY,
+  last_postal_code TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  item_type TEXT NOT NULL CHECK (item_type IN ('meal', 'ingredient')),
+  menu_id TEXT,
+  canonical_ingredient_id TEXT,
+  servings INTEGER,
+  serving_qty_g REAL,
+  preferred_product_id TEXT,
+  payload_json TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items(user_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_cart_items_menu ON cart_items(menu_id);
 `;
 
 export function applySchema(db: Database.Database): void {

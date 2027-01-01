@@ -9,11 +9,14 @@ import {
   type MenuItem,
   type MenuVisibility,
 } from '@sg-grocer/shared';
-import { createCustomMenu, updateCustomMenu } from '../api/client';
+import { ApiError, createCustomMenu, IS_STATIC_PREVIEW, updateCustomMenu } from '../api/client';
+import type { AuthPromptReason } from './AuthPromptModal';
 
 interface NewMenuModalProps {
   ingredients: IngredientWithProducts[];
   initialMenu?: Menu;
+  isAuthenticated: boolean;
+  onRequireAuth?: (reason: AuthPromptReason) => void;
   onClose: () => void;
   onCreated?: (menu: Menu) => void;
   onSaved?: (menu: Menu) => void;
@@ -77,11 +80,14 @@ function buildInitialDraftItems(
 export function NewMenuModal({
   ingredients,
   initialMenu,
+  isAuthenticated,
+  onRequireAuth,
   onClose,
   onCreated,
   onSaved,
 }: NewMenuModalProps) {
   const isEditing = Boolean(initialMenu);
+  const canPersist = isAuthenticated || IS_STATIC_PREVIEW;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState(() => initialMenu?.name ?? '');
@@ -217,6 +223,11 @@ export function NewMenuModal({
     e.preventDefault();
     setError(null);
 
+    if (!canPersist) {
+      onRequireAuth?.(isEditing ? 'edit_menu' : 'create_menu');
+      return;
+    }
+
     if (name.trim().length < 2) {
       setError('Give your custom menu a short title.');
       return;
@@ -248,6 +259,10 @@ export function NewMenuModal({
         onCreated?.(saved);
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireAuth?.(isEditing ? 'edit_menu' : 'create_menu');
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Failed to save menu');
     } finally {
       setSubmitting(false);
@@ -324,7 +339,13 @@ export function NewMenuModal({
                 id="visibility-private-btn"
                 type="button"
                 className={`segmented-btn ${visibility === 'private' ? 'active' : ''}`}
-                onClick={() => setVisibility('private')}
+                onClick={() => {
+                  if (!canPersist) {
+                    onRequireAuth?.('private_menu');
+                    return;
+                  }
+                  setVisibility('private');
+                }}
               >
                 <Lock size={15} /> Private (Only Me)
               </button>

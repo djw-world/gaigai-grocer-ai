@@ -30,6 +30,10 @@ export interface AppConfig {
   autoSyncStores: boolean;
   priceCacheTtlDays: number;
   macroCacheTtlDays: number;
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+  supabaseJwtSecret: string;
+  supabaseJwksUrl: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -59,6 +63,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           .filter(Boolean)
       : [...DEFAULT_OVERPASS_FALLBACK_URLS];
 
+  const supabaseUrl = (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const supabaseAnonKey = (env.SUPABASE_ANON_KEY ?? '').trim();
+  const supabaseJwtSecret = (env.SUPABASE_JWT_SECRET ?? '').trim();
+  const explicitJwksUrl = (env.SUPABASE_JWKS_URL ?? '').trim();
+  const supabaseJwksUrl =
+    explicitJwksUrl || (supabaseUrl ? `${supabaseUrl}/auth/v1/.well-known/jwks.json` : '');
+
   return {
     port: Number.isFinite(port) && port > 0 ? port : 3000,
     nodeEnv,
@@ -74,5 +85,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     autoSyncStores,
     priceCacheTtlDays: 30,
     macroCacheTtlDays: 180,
+    supabaseUrl,
+    supabaseAnonKey,
+    supabaseJwtSecret,
+    supabaseJwksUrl,
   };
 }

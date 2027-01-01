@@ -8,7 +8,8 @@ A self-hosted, mobile-first web app / PWA built for Singapore home cooks who tra
 - **Serving-vs-Pack Math Engine:** Per-meal rough macros (`kcal`, `P / C / F`) are calculated strictly from recipe-level `serving_qty_g` (never retail pack weight). `Cart` groups items by meal (plus an `Added individually` bucket), keeps quantities clean without the word "used", omits combined cart-wide macro totals, and provides a collapsed-by-default **Pack Breakdown** card (`needed → Buy X × Yg pack + ~Zg left over` + rough SGD total).
 - **Deduplicated Multi-Store Singapore Route (Run Plan Overlay):** Accepts a 6-digit Singapore postal code, flattens quantities across all meals into `packs_to_buy = ceil(total_needed_g / pack_size_g)`, assigns staples to the nearest supermarket and splits specialty items (like oat flour or matcha) to the closest specialty store only when needed, renders an interactive **OneMap Singapore** map with `walk`, `drive`, `cycle`, and `pt` polylines, clickable numbered store pins, checkable pack lists, SGD subtotals, and **Open in Google Maps** links.
 - **Two-Tier Ingredient & Brand Schema + SQLite Cache:** Separates canonical generic `ingredients` from branded `products` (SKUs linked via `canonical_ingredient_id`) and `user_ingredient_preferences`. Repeated lookups hit local SQLite (180-day macro TTL, 30-day price TTL) with **0 LLM tokens consumed**; cache misses batch into a single local **Ollama (`ornith:9b`)** request.
-- **Manual Custom Menus:** Create custom menus manually with `private` or `public` visibility toggles—no LLM breakdown needed.
+- **Manual Custom Menus & Edit Flow:** Create and edit custom menus manually (swap ingredients, adjust serving grams) with `private` or `public` visibility toggles—no LLM breakdown needed.
+- **Guest-First Google Social Login & SQLite Sync:** Visitors browse seeded meals, build a cart, and launch the Run Plan with zero login wall. Signing in with **Google via Supabase Auth** verifies identity-only JWTs (`sub`, `email`) and persists custom menus, brand/price preferences, active cart, and last-used 6-digit SG postal code in local SQLite (with non-empty guest cart reset confirmation on sign-in). See [docs/auth-cloudflare-setup.md](./docs/auth-cloudflare-setup.md).
 
 ## Architecture
 
@@ -48,6 +49,7 @@ Open `http://localhost:5173` on desktop or mobile emulator.
    - `ONEMAP_EMAIL` / `ONEMAP_PASSWORD` — OneMap Singapore credentials (bearer token auto-refreshes every 3 days).
    - `OLLAMA_BASE_URL` — e.g. `http://host.docker.internal:11434` (Windows Docker Desktop / local host) or `http://<truenas-lan-ip>:11434` (TrueNAS SCALE LAN Ollama).
    - `OLLAMA_MODEL=ornith:9b`
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET` — Optional for guest-only runs; required to enable Google OAuth login & SQLite cross-device sync (see [docs/auth-cloudflare-setup.md](./docs/auth-cloudflare-setup.md)).
 
 2. Start with Docker Compose (either pull the prebuilt GHCR image or build locally):
    ```bash
